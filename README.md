@@ -119,7 +119,7 @@ Column names are matched loosely (CPPP headings such as *Tender Reference Number
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `S3_PREFIX` | S3 and Bedrock credentials |
 | `LLM_PROVIDER` | `bedrock` (default; falls back to Ollama per request, and skips Bedrock for 5 min after an auth error) or `ollama` (local only) |
 | `EMBEDDING_PROVIDER` | `bedrock` (Titan v2; probed at startup, falls back to `nomic-embed-text`) or `ollama`. Each model has its own Chroma collections |
-| `BEDROCK_*_MODEL` | Bedrock model ids (Claude Sonnet 4.5, Mistral Large, Mistral 7B, Titan embeddings) |
+| `BEDROCK_MODEL_CLAUDE_SONNET_4_5`, `BEDROCK_MODEL_MISTRAL_LARGE`, `BEDROCK_MODEL_MISTRAL_7B`, `BEDROCK_EMBEDDING_MODEL` | Bedrock model or inference-profile ids from the Bedrock console; a blank one is not offered |
 | `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBEDDING_MODEL` | The local model fallback |
 | `EMAIL_MODE` | `smtp` (real mail) or `console` (written to the mail log only) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM` | Gmail SMTP with an app password |
