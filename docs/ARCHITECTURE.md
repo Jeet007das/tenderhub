@@ -132,6 +132,24 @@ stateDiagram-v2
 - Sorts: relevance, closing soon, newest, value.
 - AI *smart search* adds semantic matches from Chroma.
 
+**Real tenders: CSV import** (`tender_service/importer.py` parses, `routers/imports.py` writes):
+
+```mermaid
+flowchart LR
+  CSV[CSV file<br/>CPPP export or template] --> Parse[Map columns<br/>normalise ₹, dates, states]
+  Parse --> Preview[Dry run:<br/>create / update / error per row]
+  Preview -->|Import| Write[(tender.tenders<br/>+ import_batches)]
+  Write --> Events[tender.published / updated<br/>corrigendum_issued]
+  Events --> Alerts[Saved-search alerts,<br/>watchers, AI index]
+```
+
+- **Two modes:**
+  - *Listing* (admins): tenders from other portals, stored with `buyer_org_id = NULL`, `source = 'import'` and the portal link. Bids and clarifications on them answer 409 `external_tender`; the page links to the source portal instead.
+  - *Draft* (buyers): rows become the officer's own drafts, completed and published through the wizard.
+- **Every upload is previewed first** (`dry_run`, the default): nothing is written until the user confirms. Rows with errors are skipped, and the rest are written in one transaction.
+- **Re-imports:** a reference number that matches an earlier import updates that tender. For a listing, a change to its dates or amounts becomes a corrigendum, so watchers are alerted as they are for a buyer's own change.
+- **Limits:** 5 MB and 2,000 rows per file; one `import_batches` row and one audit entry per import.
+
 ## AI assistant and RAG
 
 ```mermaid
