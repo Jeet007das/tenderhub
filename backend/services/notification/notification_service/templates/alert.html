@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% import "_macros.html" as ui %}
+{% block content %}
+{{ ui.p("Hi " ~ (full_name or "there") ~ ",") }}
+{% for line in lines %}{{ ui.p(line) }}{% endfor %}
+{{ ui.facts(facts or []) }}
+{% if cta_url %}{{ ui.button(cta_label or "Open in " ~ app_name, cta_url) }}{% endif %}
+{% endblock %}

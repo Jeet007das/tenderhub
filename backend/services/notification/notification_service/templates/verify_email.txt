@@ -1,0 +1,9 @@
+Hi {{ full_name }},
+
+Welcome to {{ app_name }}! Confirm your email address to activate your account:
+
+{{ verify_url }}
+
+For your security this link expires after a short time. If you didn't create an account, ignore this email.
+
+— {{ app_name }}

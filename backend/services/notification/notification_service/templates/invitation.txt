@@ -1,0 +1,13 @@
+Hi {{ full_name or "there" }},
+
+{{ invited_by_name }} invited you to join {{ app_name }}.
+
+Organisation: {{ organization_name or "-" }}
+Role: {{ (role_names | join(", ")) or "-" }}
+
+Accept the invitation and set your password:
+{{ invite_url }}
+
+If you weren't expecting this, ignore this email.
+
+— {{ app_name }}

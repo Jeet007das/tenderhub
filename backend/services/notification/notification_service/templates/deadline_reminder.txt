@@ -1,0 +1,11 @@
+Hi {{ full_name or "there" }},
+
+Bid submission for a tender you're following closes in about {{ hours_left }} hours.
+
+Tender: {{ title }}
+Reference: {{ reference_no }}
+Closes: {{ closes_at }}
+
+Open the tender: {{ cta_url }}
+
+— {{ app_name }}

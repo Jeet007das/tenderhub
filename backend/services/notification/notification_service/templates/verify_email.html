@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% import "_macros.html" as ui %}
+{% block content %}
+{{ ui.p("Hi " ~ full_name ~ ",") }}
+{{ ui.p("Welcome to " ~ app_name ~ "! Confirm your email address to activate your account and start discovering tenders from every state and domain.") }}
+{{ ui.button("Verify my email", verify_url) }}
+{{ ui.p("For your security this link expires after a short time. If you didn't create an account, you can safely ignore this email.", small=true) }}
+{% endblock %}
+{% block footer %}This is a one-time account email from {{ app_name }}.{% endblock %}

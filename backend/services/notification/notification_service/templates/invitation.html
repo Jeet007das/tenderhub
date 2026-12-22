@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% import "_macros.html" as ui %}
+{% block content %}
+{{ ui.p("Hi " ~ (full_name or "there") ~ ",") }}
+{{ ui.p(invited_by_name ~ " invited you to join " ~ app_name ~ ". Accept the invitation to set your password and get started.") }}
+{{ ui.facts([("Organisation", organization_name or "—"), ("Role", (role_names | join(", ")) or "—")]) }}
+{{ ui.button("Accept invitation", invite_url) }}
+{{ ui.p("This invitation expires after a few days. If you weren't expecting it, you can ignore this email.", small=true) }}
+{% endblock %}
+{% block footer %}You received this invitation because an administrator added your email address to {{ app_name }}.{% endblock %}

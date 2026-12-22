@@ -1,0 +1,49 @@
+[project]
+name = "tenderhub-backend"
+version = "0.1.0"
+description = "TenderHub microservices workspace"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["libs/common", "services/*"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=1.0",
+  "ruff>=0.14",
+  "mypy>=1.18",
+  "fakeredis>=2.30",
+  "moto[s3]>=5.1",
+  "respx>=0.22",
+  "honcho>=2.0",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "SIM", "RUF"]
+ignore = ["S101", "B008", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S108", "S311"]
+"**/seed*.py" = ["S311"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true
+check_untyped_defs = true
+# Each service has its own `tests` package, so type-check the code packages only:
+#   .venv/bin/mypy libs/common/tenderhub_common services/*/*_service
+exclude = ['/tests/', '/migrations/']

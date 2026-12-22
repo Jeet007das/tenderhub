@@ -1,0 +1,9 @@
+Hi {{ full_name or "there" }},
+
+{% for line in lines %}{{ line }}
+
+{% endfor %}{% for label, value in (facts or []) %}{{ label }}: {{ value }}
+{% endfor %}{% if cta_url %}
+{{ cta_label or "Open" }}: {{ cta_url }}
+{% endif %}
+— {{ app_name }}

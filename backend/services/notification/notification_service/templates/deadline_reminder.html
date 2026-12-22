@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% import "_macros.html" as ui %}
+{% block content %}
+{{ ui.p("Hi " ~ (full_name or "there") ~ ",") }}
+{{ ui.p("Bid submission for a tender you're following closes in about " ~ hours_left ~ " hours. Make sure your bid is complete and submitted before the deadline.") }}
+{{ ui.facts([("Tender", title), ("Reference", reference_no), ("Closes", closes_at)]) }}
+{{ ui.button("Open tender", cta_url) }}
+{% endblock %}
