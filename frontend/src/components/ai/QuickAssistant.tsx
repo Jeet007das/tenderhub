@@ -1,16 +1,16 @@
-// Floating "Ask AI" launcher (bottom-right) that opens a compact assistant in a drawer.
+// Floating "Ask AI" launcher (bottom-right) that opens a compact chat window in the same corner.
 // Hidden without ai.chat or the ai_chat feature, and on the full assistant page.
 // On a tender page, new chats carry that tender as context. ⌘J / Ctrl+J toggles it.
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Maximize2, Sparkles, SquarePen, X } from "lucide-react"
+import { Dialog as DialogPrimitive } from "radix-ui"
 import { Link, useLocation, useNavigate } from "react-router"
 
 import { ChatPanel } from "@/components/chat/ChatPanel"
 import { chatKeys } from "@/components/chat/useChat"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAuth } from "@/lib/auth"
 import type { ChatSession } from "@/lib/types"
@@ -37,6 +37,7 @@ export function QuickAssistant() {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [stored, setStored] = useState(readStored)
+  const windowRef = useRef<HTMLDivElement>(null)
   const enabled = can("ai.chat") && feature("ai_chat")
   const onAssistantPage = location.pathname.startsWith("/assistant")
   const tenderId = TENDER_PATH.exec(location.pathname)?.[1] ?? null
@@ -95,76 +96,84 @@ export function QuickAssistant() {
         </TooltipContent>
       </Tooltip>
 
-      {/* Opens beside the current page: no blurred backdrop, and the page stays usable while chatting. */}
-      <Sheet open={open} onOpenChange={setOpen} modal={false}>
-        <SheetContent
-          side="right"
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
-          showCloseButton={false}
-          showOverlay={false}
-          onInteractOutside={(e) => e.preventDefault()}
-        >
-          <SheetHeader className="flex-row items-center gap-3 border-b bg-hero px-4 py-3">
-            <div className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-md">
-              <Sparkles className="size-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <SheetTitle className="text-sm">TenderHub assistant</SheetTitle>
-              <SheetDescription className="truncate text-xs">
-                {tenderId ? "Answers about the tender you're viewing" : "Search tenders, rules and your bids"}
-              </SheetDescription>
-            </div>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={() => remember(null)} disabled={!sessionId}>
-                  <SquarePen />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>New chat</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" asChild aria-label="Open the full assistant">
-                  <Link
-                    to={sessionId ? `/assistant/${sessionId}` : tenderId ? `/assistant?tender=${tenderId}` : "/assistant"}
-                    onClick={() => setOpen(false)}
-                  >
-                    <Maximize2 />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Open full assistant</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <SheetClose asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Close assistant">
-                    <X />
-                  </Button>
-                </SheetClose>
-              </TooltipTrigger>
-              <TooltipContent>Close (Esc)</TooltipContent>
-            </Tooltip>
-          </SheetHeader>
-          <ChatPanel
-            compact
-            sessionId={sessionId}
-            tenderId={sessionId ? undefined : tenderId}
-            onSessionCreated={(s: ChatSession) => {
-              remember({ sessionId: s.id, tenderId })
-              qc.setQueryData<ChatSession[]>(chatKeys.sessions, (prev) => (prev ? [s, ...prev.filter((x) => x.id !== s.id)] : prev))
+      {/* A small chat window in the launcher's corner: no backdrop, and the page stays visible and usable. */}
+      <DialogPrimitive.Root open={open} onOpenChange={setOpen} modal={false}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Content
+            ref={windowRef}
+            onInteractOutside={(e) => e.preventDefault()}
+            onOpenAutoFocus={(e) => {
+              e.preventDefault()
+              windowRef.current?.querySelector<HTMLTextAreaElement>("textarea[name=message]")?.focus()
             }}
-            onNavigate={() => setOpen(false)}
-            emptyTitle={tenderId ? "Ask about this tender" : "Ask me anything"}
-            emptyHint={tenderId ? "Scope, eligibility, dates, documents: I'll read the tender for you." : undefined}
-            footer={
-              <p className="text-center text-[11px] text-muted-foreground">
-                Answers can be wrong. <button type="button" className="underline" onClick={() => { setOpen(false); navigate("/assistant") }}>See all chats</button>
-              </p>
-            }
-          />
-        </SheetContent>
-      </Sheet>
+            className={cn(
+              "fixed right-4 z-50 flex w-[calc(100vw-2rem)] origin-bottom-right flex-col overflow-hidden rounded-2xl border bg-popover text-sm text-popover-foreground shadow-2xl shadow-primary/10 sm:w-[400px] md:right-6",
+              raised ? "bottom-24 h-[min(560px,calc(100dvh-7.5rem))]" : "bottom-4 h-[min(560px,calc(100dvh-2rem))] md:bottom-6",
+              "duration-200 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-open:slide-in-from-bottom-4 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:slide-out-to-bottom-4",
+            )}
+          >
+            <div className="flex shrink-0 items-center gap-2.5 border-b bg-hero px-3 py-2.5">
+              <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-md">
+                <Sparkles className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <DialogPrimitive.Title className="font-heading text-sm font-semibold">TenderHub assistant</DialogPrimitive.Title>
+                <DialogPrimitive.Description className="truncate text-xs text-muted-foreground">
+                  {tenderId ? "Answers about the tender you're viewing" : "Search tenders, rules and your bids"}
+                </DialogPrimitive.Description>
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={() => remember(null)} disabled={!sessionId}>
+                    <SquarePen />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>New chat</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" asChild aria-label="Open the full assistant">
+                    <Link
+                      to={sessionId ? `/assistant/${sessionId}` : tenderId ? `/assistant?tender=${tenderId}` : "/assistant"}
+                      onClick={() => setOpen(false)}
+                    >
+                      <Maximize2 />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Open full assistant</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DialogPrimitive.Close asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="Close assistant">
+                      <X />
+                    </Button>
+                  </DialogPrimitive.Close>
+                </TooltipTrigger>
+                <TooltipContent>Close (Esc)</TooltipContent>
+              </Tooltip>
+            </div>
+            <ChatPanel
+              compact
+              sessionId={sessionId}
+              tenderId={sessionId ? undefined : tenderId}
+              onSessionCreated={(s: ChatSession) => {
+                remember({ sessionId: s.id, tenderId })
+                qc.setQueryData<ChatSession[]>(chatKeys.sessions, (prev) => (prev ? [s, ...prev.filter((x) => x.id !== s.id)] : prev))
+              }}
+              onNavigate={() => setOpen(false)}
+              emptyTitle={tenderId ? "Ask about this tender" : "Ask me anything"}
+              emptyHint={tenderId ? "Scope, eligibility, dates, documents: I'll read the tender for you." : undefined}
+              footer={
+                <p className="text-center text-[11px] text-muted-foreground">
+                  Answers can be wrong. <button type="button" className="underline" onClick={() => { setOpen(false); navigate("/assistant") }}>See all chats</button>
+                </p>
+              }
+            />
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </>
   )
 }

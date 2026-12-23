@@ -72,29 +72,58 @@ export function ChatPanel({
           ) : chat.loadError ? (
             <ErrorState error={chat.loadError} />
           ) : empty ? (
-            <div className={cn("flex flex-col items-center text-center", compact ? "pt-6" : "pt-[8vh]")}>
-              <div className="relative mb-4">
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary to-saffron opacity-40 blur-xl" />
-                <div className="relative grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-lg">
-                  <Sparkles className="size-6" />
+            compact ? (
+              // The small window: a one-line intro and short suggestion cards, so it fits without scrolling.
+              <div>
+                <div className="flex items-start gap-3">
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-md shadow-primary/20">
+                    <Sparkles className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold tracking-tight">{emptyTitle}</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{emptyHint}</p>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-1.5">
+                  {prompts.map((p) => (
+                    <button
+                      key={p.title}
+                      type="button"
+                      onClick={() => void chat.send(p.prompt)}
+                      title={p.prompt}
+                      className="group min-w-0 rounded-lg border bg-card px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
+                    >
+                      <p className="text-[11px] font-semibold text-primary">{p.title}</p>
+                      <p className="truncate text-xs text-muted-foreground group-hover:text-foreground">{p.prompt}</p>
+                    </button>
+                  ))}
                 </div>
               </div>
-              <h2 className={cn("font-semibold tracking-tight", compact ? "text-base" : "text-2xl")}>{emptyTitle}</h2>
-              <p className="mt-1.5 max-w-md text-sm text-muted-foreground">{emptyHint}</p>
-              <div className={cn("mt-6 grid w-full gap-2", compact ? "grid-cols-1" : "sm:grid-cols-2")}>
-                {prompts.map((p) => (
-                  <button
-                    key={p.title}
-                    type="button"
-                    onClick={() => void chat.send(p.prompt)}
-                    className="group rounded-xl border bg-card p-3 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md hover:shadow-primary/5"
-                  >
-                    <p className="text-xs font-semibold text-primary">{p.title}</p>
-                    <p className="mt-0.5 text-sm text-muted-foreground group-hover:text-foreground">{p.prompt}</p>
-                  </button>
-                ))}
+            ) : (
+              <div className="flex flex-col items-center pt-[8vh] text-center">
+                <div className="relative mb-4">
+                  <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary to-saffron opacity-40 blur-xl" />
+                  <div className="relative grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-lg">
+                    <Sparkles className="size-6" />
+                  </div>
+                </div>
+                <h2 className="text-2xl font-semibold tracking-tight">{emptyTitle}</h2>
+                <p className="mt-1.5 max-w-md text-sm text-muted-foreground">{emptyHint}</p>
+                <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
+                  {prompts.map((p) => (
+                    <button
+                      key={p.title}
+                      type="button"
+                      onClick={() => void chat.send(p.prompt)}
+                      className="group rounded-xl border bg-card p-3 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md hover:shadow-primary/5"
+                    >
+                      <p className="text-xs font-semibold text-primary">{p.title}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground group-hover:text-foreground">{p.prompt}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )
           ) : (
             <MessageList messages={chat.messages} compact={compact} onFeedback={chat.feedback} onRetry={chat.retry} onNavigate={onNavigate} />
           )}
