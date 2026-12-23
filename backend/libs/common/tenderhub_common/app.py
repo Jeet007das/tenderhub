@@ -6,7 +6,7 @@ Resources on app.state (set in the lifespan unless a test set them first):
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Any
 
@@ -38,7 +38,7 @@ def create_service_app(
     readiness: dict[str, ReadinessCheck] | None = None,
 ) -> FastAPI:
     @asynccontextmanager
-    async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         setup_logging(name, settings.log_level)
         state = app.state
         state.settings = getattr(state, "settings", None) or settings
