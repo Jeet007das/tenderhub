@@ -1,4 +1,5 @@
-"""LLM and embedding providers, the model registry, and the router that falls back from Bedrock to Ollama."""
+"""LLM and embedding providers, the model registry, and the router that falls back from a cloud provider
+(OpenAI or Bedrock) to Ollama."""
 
 from __future__ import annotations
 
@@ -21,13 +22,16 @@ from .base import (
     TextDelta,
     ToolCallsReady,
     ToolSpec,
+    Transcriber,
 )
 from .bedrock import BedrockChat, BedrockEmbeddings, classify
-from .fake import FakeChat, FakeEmbeddings
+from .fake import FakeChat, FakeEmbeddings, FakeTranscriber
 from .health import ProviderHealth, Status
 from .ollama import OllamaChat, OllamaEmbeddings
+from .openai import OpenAIChat, OpenAIEmbeddings, OpenAITranscriber, model_label
 
 log = logging.getLogger("ai.providers")
+CLOUD = ("openai", "bedrock")  # providers that fall back to Ollama
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,15 +64,33 @@ class Answering:
 
 def available_providers(settings: Settings) -> set[str]:
     providers: set[str] = {settings.llm_provider}
+    if settings.openai_enabled:
+        providers.add("openai")
     if settings.bedrock_enabled:
         providers.add("bedrock")
-    if settings.ollama_enabled or (settings.llm_provider == "bedrock" and settings.ollama_fallback):
+    if settings.ollama_enabled or (settings.llm_provider in CLOUD and settings.ollama_fallback):
         providers.add("ollama")
     return providers
 
 
+def openai_efforts(settings: Settings) -> dict[str, str]:
+    """OPENAI_MODEL_EFFORTS ("gpt-6-luna=none,gpt-6.2-sol=low") as a dict."""
+    pairs = (item.split("=", 1) for item in settings.openai_model_efforts.split(",") if "=" in item)
+    return {model.strip(): effort.strip() for model, effort in pairs if model.strip() and effort.strip()}
+
+
+def openai_model_ids(settings: Settings) -> list[str]:
+    """The chat model first, then the extras, without duplicates or blanks."""
+    ids = [settings.openai_chat_model, *settings.openai_extra_models.split(",")]
+    return list(dict.fromkeys(i.strip() for i in ids if i.strip()))
+
+
 def build_models(settings: Settings) -> dict[str, ModelInfo]:
     candidates = [
+        *(
+            ModelInfo(model_id, model_label(model_id), "openai", model_id, True)
+            for model_id in openai_model_ids(settings)
+        ),
         ModelInfo("claude-sonnet-4-5", "Claude Sonnet 4.5", "bedrock", settings.bedrock_model_claude_sonnet_4_5, True),
         ModelInfo("mistral-large", "Mistral Large", "bedrock", settings.bedrock_model_mistral_large, True),
         ModelInfo("mistral-7b", "Mistral 7B Instruct", "bedrock", settings.bedrock_model_mistral_7b, False, False),
@@ -85,12 +107,17 @@ def build_models(settings: Settings) -> dict[str, ModelInfo]:
 
 class ProviderHub:
     """Creates provider clients lazily and routes chat: the chosen model first, then the Ollama fallback when a
-    Bedrock call fails before producing output. Nothing talks to a model until it is used."""
+    cloud (OpenAI or Bedrock) call fails before producing output. Nothing talks to a model until it is used."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.models = build_models(settings)
         self.health = {
+            "openai": ProviderHealth(
+                "OpenAI",
+                long_cooldown=settings.openai_retry_after_seconds,
+                short_cooldown=settings.openai_transient_retry_seconds,
+            ),
             "bedrock": ProviderHealth(
                 "Amazon Bedrock",
                 long_cooldown=settings.bedrock_retry_after_seconds,
@@ -100,23 +127,43 @@ class ProviderHub:
         }
         self._chat: dict[str, Any] = {}
         self._embedder: Any = None
+        self._transcriber: Any = None
         self._retired: list[Any] = []
 
     # Clients ----------------------------------------------------------------------------------------------
+    def _current_settings(self) -> Settings:
+        try:
+            return type(self.settings)()
+        except Exception:
+            return self.settings
+
+    def _openai_key(self) -> str | None:
+        """Read the key again each time an OpenAI client is (re)built, so a corrected key takes over after the
+        breaker's cooldown without a restart."""
+        key = self._current_settings().openai_api_key
+        return key.get_secret_value() if key else None
+
     def _aws_credentials(self) -> tuple[str | None, str | None]:
         """Read the keys again each time a Bedrock client is (re)built, so a corrected key takes over after the
         breaker's cooldown without a restart. Unset keys fall through to boto3's default credential chain."""
-        try:
-            current = type(self.settings)()
-        except Exception:
-            current = self.settings
+        current = self._current_settings()
         key_id, secret = current.aws_access_key_id, current.aws_secret_access_key
         return (key_id.get_secret_value() if key_id else None, secret.get_secret_value() if secret else None)
 
     def chat(self, provider: str) -> ChatProvider:
         if provider not in self._chat:
             s = self.settings
-            if provider == "bedrock":
+            if provider == "openai":
+                self._chat[provider] = OpenAIChat(
+                    self._openai_key,
+                    base_url=s.openai_base_url,
+                    timeout=s.openai_timeout_seconds,
+                    first_event_timeout=s.openai_first_event_timeout_seconds,
+                    reasoning_effort=s.openai_reasoning_effort,
+                    efforts=openai_efforts(s),
+                    reasoning_token_reserve=s.openai_reasoning_token_reserve,
+                )
+            elif provider == "bedrock":
                 self._chat[provider] = BedrockChat(s.aws_region, self._aws_credentials, s.llm_timeout_seconds)
             elif provider == "ollama":
                 self._chat[provider] = OllamaChat(s.ollama_base_url, s.llm_timeout_seconds)
@@ -138,8 +185,8 @@ class ProviderHub:
         return health.status() if health else "ok"
 
     def chain(self, model: ModelInfo) -> list[ModelInfo]:
-        """Models to try, in order. An open breaker skips Bedrock while a fallback exists."""
-        fallback = self.fallback_model() if model.provider == "bedrock" else None
+        """Models to try, in order. An open breaker skips the cloud provider while a fallback exists."""
+        fallback = self.fallback_model() if model.provider in CLOUD else None
         health = self.health.get(model.provider)
         chain = [model] if fallback is None or health is None or health.available() else []
         if fallback is not None and fallback.key != model.key:
@@ -217,13 +264,18 @@ class ProviderHub:
     def _ollama_embeddings(self) -> OllamaEmbeddings:
         return OllamaEmbeddings(self.settings.ollama_base_url, self.settings.ollama_embedding_model)
 
+    def _openai_embeddings(self) -> OpenAIEmbeddings:
+        s = self.settings
+        return OpenAIEmbeddings(self._openai_key, s.openai_embedding_model, base_url=s.openai_base_url)
+
     def _bedrock_embeddings(self) -> BedrockEmbeddings:
         s = self.settings
         return BedrockEmbeddings(s.aws_region, self._aws_credentials, s.bedrock_embedding_model)
 
     async def probe_embedder(self) -> EmbeddingProvider:
         """Pick the embedding model once (at startup, and again on an admin re-index). Vector sizes differ between
-        models, so the choice holds for the whole index: Titan if a probe call works, else Ollama."""
+        models, so the choice holds for the whole index: the cloud model (OpenAI or Titan) if a probe call works,
+        else Ollama."""
         s = self.settings
         chosen: EmbeddingProvider
         if s.embedding_provider == "fake":
@@ -231,21 +283,32 @@ class ProviderHub:
         elif s.embedding_provider == "ollama":
             chosen = self._ollama_embeddings()
         else:
-            bedrock = self._bedrock_embeddings()
+            provider = s.embedding_provider
+            label = "OpenAI" if provider == "openai" else "Bedrock"
+            cloud: OpenAIEmbeddings | BedrockEmbeddings = (
+                self._openai_embeddings() if provider == "openai" else self._bedrock_embeddings()
+            )
             try:
                 with anyio.fail_after(s.embedding_probe_timeout_seconds):
-                    await bedrock.embed(["TenderHub embedding probe"])
-                chosen = bedrock
+                    await cloud.embed(["TenderHub embedding probe"])
+                chosen = cloud
             except Exception as exc:
                 if isinstance(exc, TimeoutError):
-                    error = ProviderError("Bedrock embeddings timed out.", "transient", "timeout")
+                    error = ProviderError(f"{label} embeddings timed out.", "transient", "timeout")
+                elif isinstance(exc, ProviderError):
+                    error = exc
+                elif provider == "openai":
+                    error = ProviderError("OpenAI embeddings are unavailable.", "transient", type(exc).__name__)
                 else:
                     error = classify(exc, "embeddings")
-                if error.kind == "auth":  # the same keys serve chat: skip Bedrock there too for now
-                    self.health["bedrock"].record_failure("auth", error.code)
+                if error.kind == "auth":  # the same key serves chat: skip the provider there too for now
+                    self.health[provider].record_failure("auth", error.code)
+                close = getattr(cloud, "aclose", None)
+                if close is not None:
+                    await close()
                 if not s.ollama_fallback:
                     raise error from exc
-                log.warning("Bedrock embeddings unavailable (%s); using Ollama instead", error.code)
+                log.warning("%s embeddings unavailable (%s); using Ollama instead", label, error.code)
                 chosen = self._ollama_embeddings()
         log.info("embeddings: provider=%s model=%s", chosen.name, chosen.model)
         return chosen
@@ -254,7 +317,9 @@ class ProviderHub:
         """The active embedder (set by probe at startup); a synchronous default for tools and tests."""
         if self._embedder is None:
             s = self.settings
-            if s.embedding_provider == "bedrock":
+            if s.embedding_provider == "openai":
+                self._embedder = self._openai_embeddings()
+            elif s.embedding_provider == "bedrock":
                 self._embedder = self._bedrock_embeddings()
             elif s.embedding_provider == "ollama":
                 self._embedder = self._ollama_embeddings()
@@ -265,12 +330,35 @@ class ProviderHub:
     def set_embedder(self, embedder: EmbeddingProvider) -> None:
         self._embedder = embedder
 
+    # Speech to text ---------------------------------------------------------------------------------------
+    def transcriber(self) -> Transcriber | None:
+        """Speech to text for voice questions, or None when TRANSCRIBE_PROVIDER is "off"."""
+        s = self.settings
+        if s.transcribe_provider == "off":
+            return None
+        if self._transcriber is None:
+            if s.transcribe_provider == "openai":
+                languages = [code.strip() for code in s.transcribe_languages.split(",") if code.strip()]
+                self._transcriber = OpenAITranscriber(
+                    self._openai_key,
+                    s.openai_transcribe_model,
+                    base_url=s.openai_base_url,
+                    languages=languages,
+                    timeout=s.transcribe_timeout_seconds,
+                )
+            else:
+                self._transcriber = FakeTranscriber()
+        return self._transcriber  # type: ignore[no-any-return]
+
+    def set_transcriber(self, transcriber: Transcriber) -> None:
+        self._transcriber = transcriber
+
     def retire(self, embedder: EmbeddingProvider) -> None:
         """Keep a replaced embedder until shutdown: requests already running may still use it."""
         self._retired.append(embedder)
 
     async def aclose(self) -> None:
-        for client in [*self._chat.values(), self._embedder, *self._retired]:
+        for client in [*self._chat.values(), self._embedder, self._transcriber, *self._retired]:
             close = getattr(client, "aclose", None)
             if close is not None:
                 await close()

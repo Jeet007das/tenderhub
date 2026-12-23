@@ -73,3 +73,14 @@ class FakeEmbeddings:
             norm = math.sqrt(sum(v * v for v in vec)) or 1.0
             vectors.append([v / norm for v in vec])
         return vectors
+
+
+class FakeTranscriber:
+    """Hears the same question every time; an empty recording is silence."""
+
+    name = "fake"
+    model = "fake"
+    TEXT = "What is the EMD for road tenders in Maharashtra?"
+
+    async def transcribe(self, audio: bytes, filename: str, content_type: str) -> str:
+        return self.TEXT if audio.strip(b"\0") else ""

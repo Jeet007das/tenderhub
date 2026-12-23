@@ -150,3 +150,17 @@ test("assistant answers a procurement-rules question with a citation", async ({ 
   await expect(page.getByText(/21 days|three weeks|3 weeks/i).first()).toBeVisible({ timeout: 240_000 })
   await expect(page.getByText(/procurement rules/i).first()).toBeVisible({ timeout: 30_000 })
 })
+
+test("a saved chat reopens with its history and can be continued", async ({ page }) => {
+  test.setTimeout(180_000)
+  await login(page, "bidder@demo.example")
+  await page.goto("/assistant")
+  await page.getByPlaceholder(/Ask about tenders/).fill("In one sentence, what does EMD stand for?")
+  await page.getByRole("button", { name: "Send message" }).click()
+  await expect(page.getByText(/earnest money/i).first()).toBeVisible({ timeout: 120_000 })
+  await page.waitForURL(/\/assistant\/[0-9a-f-]{36}/)
+  // A full page load runs the history effect twice in development (StrictMode); it must still finish loading.
+  await page.reload()
+  await expect(page.getByText(/earnest money/i).first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByLabel("Message the assistant")).toBeEnabled()
+})

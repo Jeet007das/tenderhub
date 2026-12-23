@@ -33,8 +33,14 @@ export const ORG_TYPES = [
   { value: "platform", label: "Platform" },
 ]
 
+/** Display names for AI providers. */
+export const PROVIDER_LABELS: Record<string, string> = { openai: "OpenAI", bedrock: "Bedrock", ollama: "Ollama", fake: "Test" }
+
 /** Known model keys (contract §8). /api/ai/models only lists the enabled ones. */
 export const MODEL_CATALOG: { key: string; label: string; provider: string; supports_tools: boolean }[] = [
+  { key: "gpt-6-luna", label: "GPT-6 Luna", provider: "openai", supports_tools: true },
+  { key: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "openai", supports_tools: true },
+  { key: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai", supports_tools: true },
   { key: "claude-sonnet-4-5", label: "Claude Sonnet 4.5", provider: "bedrock", supports_tools: true },
   { key: "mistral-large", label: "Mistral Large", provider: "bedrock", supports_tools: true },
   { key: "mistral-7b", label: "Mistral 7B Instruct", provider: "bedrock", supports_tools: false },

@@ -3,14 +3,14 @@
 // On a tender page, new chats carry that tender as context. ⌘J / Ctrl+J toggles it.
 import { useEffect, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Maximize2, Sparkles, SquarePen } from "lucide-react"
+import { Maximize2, Sparkles, SquarePen, X } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router"
 
 import { ChatPanel } from "@/components/chat/ChatPanel"
 import { chatKeys } from "@/components/chat/useChat"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAuth } from "@/lib/auth"
 import type { ChatSession } from "@/lib/types"
@@ -95,8 +95,15 @@ export function QuickAssistant() {
         </TooltipContent>
       </Tooltip>
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md" showCloseButton={false}>
+      {/* Opens beside the current page: no blurred backdrop, and the page stays usable while chatting. */}
+      <Sheet open={open} onOpenChange={setOpen} modal={false}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+          showCloseButton={false}
+          showOverlay={false}
+          onInteractOutside={(e) => e.preventDefault()}
+        >
           <SheetHeader className="flex-row items-center gap-3 border-b bg-hero px-4 py-3">
             <div className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-md">
               <Sparkles className="size-4" />
@@ -127,6 +134,16 @@ export function QuickAssistant() {
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Open full assistant</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <SheetClose asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Close assistant">
+                    <X />
+                  </Button>
+                </SheetClose>
+              </TooltipTrigger>
+              <TooltipContent>Close (Esc)</TooltipContent>
             </Tooltip>
           </SheetHeader>
           <ChatPanel

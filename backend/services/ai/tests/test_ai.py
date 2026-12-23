@@ -1,8 +1,11 @@
 import uuid
 
+import anyio
 import respx
 from ai_service.main import app
 from ai_service.models import ChatMessage
+from ai_service.providers.base import ProviderError
+from ai_service.providers.fake import FakeEmbeddings
 from httpx import Response
 from sqlalchemy import select
 from tenderhub_common.features import FeatureState
@@ -99,6 +102,23 @@ async def test_chat_streams_and_persists(client):
     other = auth_headers(make_principal(permissions=("ai.chat",)))
     assert (await client.get(f"/ai/chat/sessions/{sid}/messages", headers=other)).status_code == 404
     assert (await client.delete(f"/ai/chat/sessions/{sid}", headers=headers)).status_code == 204
+
+
+async def test_chat_answers_without_context_when_retrieval_stalls(client):
+    class Stalled(FakeEmbeddings):  # same name and model, so the same collections
+        async def embed(self, texts):
+            await anyio.sleep(30)
+            return await super().embed(texts)
+
+    app.state.settings.retrieval_timeout_seconds = 0.2
+    app.state.vectors.set_embedder(Stalled())
+    headers = auth_headers(USER)
+    sid = (await client.post("/ai/chat/sessions", json={}, headers=headers)).json()["id"]
+    with anyio.fail_after(10):
+        r = await client.post(f"/ai/chat/sessions/{sid}/messages", json={"content": "What is EMD?"}, headers=headers)
+    events = parse_sse(r.text)
+    assert events[-1][0] == "done"
+    assert "Answer about: What is EMD?" in "".join(d["text"] for e, d in events if e == "token")
 
 
 async def test_chat_uses_tools_with_user_bearer(client, tool_calls):
@@ -261,3 +281,51 @@ async def test_admin_settings_and_usage(client, db):
     async with db.sessionmaker() as session:
         answer = await session.scalar(select(ChatMessage).where(ChatMessage.role == "assistant"))
         assert answer is not None and answer.latency_ms >= 0 and answer.status == "ok"
+
+
+VOICE = "/ai/chat/transcribe"
+
+
+def recording(data: bytes = b"\x1aE\xdf\xa3 opus frames", media_type: str = "audio/webm;codecs=opus") -> dict:
+    return {"audio": ("blob", data, media_type)}
+
+
+async def test_voice_question_becomes_text(client):
+    headers = auth_headers(USER)
+    r = await client.post(VOICE, files=recording(), headers=headers)
+    assert r.status_code == 200 and r.json() == {"text": "What is the EMD for road tenders in Maharashtra?"}
+    r = await client.post(VOICE, files=recording(b"mp4 audio", "audio/mp4"), headers=headers)
+    assert r.status_code == 200  # Safari records MP4
+
+
+async def test_voice_rejects_bad_uploads(client):
+    headers = auth_headers(USER)
+    r = await client.post(VOICE, files=recording(media_type="application/pdf"), headers=headers)
+    assert r.status_code == 415 and r.json()["error"]["code"] == "unsupported_audio"
+    r = await client.post(VOICE, files=recording(b""), headers=headers)
+    assert r.json()["error"]["code"] == "empty_audio"
+    r = await client.post(VOICE, files={"file": ("blob", b"audio", "audio/webm")}, headers=headers)
+    assert r.json()["error"]["code"] == "invalid_audio"
+    r = await client.post(VOICE, files=recording(b"\0\0\0"), headers=headers)  # the fake hears silence
+    assert r.status_code == 422 and r.json()["error"]["code"] == "no_speech"
+    app.state.settings.transcribe_max_bytes = 1024
+    r = await client.post(VOICE, files=recording(b"x" * 2048), headers=headers)
+    assert r.status_code == 413 and r.json()["error"]["code"] == "audio_too_large"
+
+
+async def test_voice_needs_chat_access_and_a_working_provider(client):
+    assert (await client.post(VOICE, files=recording())).status_code == 401
+    assert (await client.post(VOICE, files=recording(), headers=auth_headers(OUTSIDER))).status_code == 403
+
+    class Broken:
+        name, model = "openai", "gpt-transcribe"
+
+        async def transcribe(self, audio, filename, content_type):
+            raise ProviderError("OpenAI could not transcribe the audio (insufficient_quota).", "auth", "x")
+
+    app.state.hub.set_transcriber(Broken())
+    r = await client.post(VOICE, files=recording(), headers=auth_headers(USER))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "voice_unavailable"
+    await app.state.features.publish({"ai_chat": FeatureState(enabled=False)})
+    r = await client.post(VOICE, files=recording(), headers=auth_headers(USER))
+    assert r.json()["error"]["code"] == "feature_disabled"

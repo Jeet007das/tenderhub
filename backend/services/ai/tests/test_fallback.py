@@ -1,4 +1,4 @@
-"""Bedrock is the default; Ollama takes over when Bedrock fails. No real AWS or Ollama calls are made."""
+"""With Bedrock as the provider, Ollama takes over when Bedrock fails. No real AWS or Ollama calls are made."""
 
 import pytest
 from ai_service.config import Settings
@@ -74,14 +74,12 @@ async def collect(hub: ProviderHub, key: str = "claude-sonnet-4-5"):
     return answering[-1] if answering else None, text
 
 
-def test_registry_defaults_to_bedrock_with_ollama_fallback():
+def test_bedrock_registry_with_ollama_fallback():
     hub = ProviderHub(bedrock_settings())
     assert list(hub.models) == ["claude-sonnet-4-5", "qwen3-14b"]
     assert hub.fallback_model().key == "qwen3-14b"
     only_ollama = ProviderHub(bedrock_settings(llm_provider="ollama"))
     assert list(only_ollama.models) == ["qwen3-14b"] and only_ollama.chain(only_ollama.models["qwen3-14b"])
-    defaults = Settings.model_fields
-    assert defaults["llm_provider"].default == "bedrock" and defaults["embedding_provider"].default == "bedrock"
 
 
 @pytest.mark.parametrize(

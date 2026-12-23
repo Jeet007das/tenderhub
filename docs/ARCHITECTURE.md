@@ -20,7 +20,7 @@ flowchart LR
   I & T & D & A & N & M --> P[(PostgreSQL tenderhub<br/>one schema per service)]
   D --> S3[(S3 or local disk)]
   A --> C[(ChromaDB)]
-  A --> L[Bedrock or Ollama]
+  A --> L[OpenAI, Bedrock or Ollama]
   N --> SMTP[Gmail SMTP]
 ```
 
@@ -158,13 +158,13 @@ flowchart TB
   AG -->|retrieve| CH[(Chroma: tenders · documents · knowledge)]
   AG -->|tool calls, user's JWT| MCP[MCP server]
   MCP --> TS[tender service]
-  AG --> LLM[Bedrock Claude Sonnet 4.5 / Mistral<br/>or Ollama qwen3:14b]
+  AG --> LLM[OpenAI GPT-6 Luna / Sol / Astra<br/>or Bedrock, fallback Ollama qwen3:14b]
   AG -->|SSE: token · tool · citation · done| UI[Chat UI]
 ```
 
 **Indexing:**
 - The `ai` service consumes `tender.*` and `document.*` events.
-- It chunks text (PDF, DOCX and XLSX are parsed), embeds it with Titan v2 or nomic-embed-text, and upserts it into Chroma with metadata.
+- It chunks text (PDF, DOCX and XLSX are parsed), embeds it with OpenAI text-embedding-3-small (or Titan v2 / nomic-embed-text), and upserts it into Chroma with metadata.
 - An admin can trigger a full reindex.
 
 **Chat:**
@@ -223,7 +223,7 @@ flowchart TB
 | Concern | Production | Development default |
 |---|---|---|
 | Files | S3 (`STORAGE_BACKEND=s3`) | Local disk + signed URLs |
-| LLM | Bedrock | Ollama `qwen3:14b` |
-| Embeddings | Titan v2 | `nomic-embed-text` |
+| LLM | OpenAI (Bedrock optional) | OpenAI, falling back to Ollama `qwen3:14b` |
+| Embeddings | OpenAI `text-embedding-3-small` | The same, falling back to `nomic-embed-text` |
 | Email | Gmail SMTP | Gmail SMTP (`EMAIL_MODE=console` to log only) |
 | Process manager | systemd / containers | honcho (`./dev.sh`) |

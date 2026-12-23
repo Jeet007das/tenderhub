@@ -50,6 +50,7 @@ export function useChat({
     abort.current?.abort()
     loadedFor.current = sessionId
     let cancelled = false
+    let settled = false
     setLoading(true)
     setLoadError(null)
     dispatch({ type: "reset" })
@@ -57,9 +58,15 @@ export function useChat({
       .get<ChatMessage[]>(`/ai/chat/sessions/${sessionId}/messages`)
       .then((messages) => !cancelled && dispatch({ type: "load", messages: messages ?? [] }))
       .catch((e) => !cancelled && setLoadError(e))
-      .finally(() => !cancelled && setLoading(false))
+      .finally(() => {
+        settled = true
+        if (!cancelled) setLoading(false)
+      })
     return () => {
       cancelled = true
+      // Cleaned up before the history arrived (StrictMode runs effects twice in development, or the session
+      // changed): forget it, so the next run loads it again instead of waiting on this cancelled request.
+      if (!settled && loadedFor.current === sessionId) loadedFor.current = null
     }
   }, [sessionId])
 

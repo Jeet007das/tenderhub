@@ -19,7 +19,7 @@ from .consumers import build_handlers
 from .indexing import Indexer
 from .insights import InsightService
 from .providers import ProviderHub
-from .routers import admin, chat, insights
+from .routers import admin, chat, insights, voice
 from .runtime import build_index, choose_embedder, spawn
 from .toolbox import mcp_toolbox_factory
 from .vectorstore import VectorStore
@@ -85,4 +85,5 @@ app = create_service_app(
 )
 app.include_router(insights.router)
 app.include_router(chat.router)
+app.include_router(voice.router)
 app.include_router(admin.router)

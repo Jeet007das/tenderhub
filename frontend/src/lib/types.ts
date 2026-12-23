@@ -563,7 +563,7 @@ export interface AuditEntry {
 export interface AiModel {
   key: string
   label: string
-  provider: "bedrock" | "ollama" | "fake"
+  provider: "openai" | "bedrock" | "ollama" | "fake"
   supports_tools: boolean
   is_default: boolean
 }

@@ -6,7 +6,8 @@ MCP server whose tools admins can extend without code.
 
 - **Frontend:** React 19 + TypeScript, Vite, Tailwind v4, shadcn/ui.
 - **Backend:** Python 3.14, FastAPI. Seven microservices behind one gateway, on PostgreSQL and Redis.
-- **AI:** a LangGraph agent on AWS Bedrock (Claude Sonnet 4.5, Mistral) by default. It falls back to local Ollama automatically when Bedrock fails.
+- **AI:** a LangGraph agent on OpenAI (GPT-6 Luna by default) with RAG over ChromaDB, embedded with OpenAI `text-embedding-3-small`.
+  AWS Bedrock (Claude Sonnet 4.5, Mistral) is optional. Chat falls back to local Ollama automatically when the cloud call fails.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together, [docs/API_CONTRACT.md](docs/API_CONTRACT.md)
 for every endpoint, [docs/PLAN.md](docs/PLAN.md) for the build plan and [docs/MARKET_RESEARCH.md](docs/MARKET_RESEARCH.md)
@@ -117,12 +118,33 @@ Column names are matched loosely (CPPP headings such as *Tender Reference Number
 | `INTERNAL_SERVICE_TOKEN` | A shared secret for service-to-service `/internal` calls (random, 32+ chars) |
 | `STORAGE_BACKEND` | `s3` or `local` (files in `backend/data/uploads`, served by signed URLs) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `S3_PREFIX` | S3 and Bedrock credentials |
-| `LLM_PROVIDER` | `bedrock` (default; falls back to Ollama per request, and skips Bedrock for 5 min after an auth error) or `ollama` (local only) |
-| `EMBEDDING_PROVIDER` | `bedrock` (Titan v2; probed at startup, falls back to `nomic-embed-text`) or `ollama`. Each model has its own Chroma collections |
+| `LLM_PROVIDER` | `openai` (default), `bedrock`, or `ollama` (local only). A cloud provider falls back to Ollama per request, and is skipped for 5 min after an auth or quota error |
+| `EMBEDDING_PROVIDER` | `openai` (default, `text-embedding-3-small`), `bedrock` (Titan v2) or `ollama` (`nomic-embed-text`). Probed at startup; falls back to Ollama. Each model has its own Chroma collections |
+| `OPENAI_API_KEY` | Your OpenAI API key (needs credit on the account) |
+| `OPENAI_CHAT_MODEL`, `OPENAI_EXTRA_MODELS` | The default chat model (`gpt-6-luna`) and the other models in the picker (`gpt-6.2-sol,gpt-6.3-astra`) |
+| `OPENAI_REASONING_EFFORT`, `OPENAI_EMBEDDING_MODEL` | `low` for GPT-5 and later models; `text-embedding-3-small` |
+| `TRANSCRIBE_PROVIDER`, `OPENAI_TRANSCRIBE_MODEL`, `TRANSCRIBE_LANGUAGES` | Voice questions: `openai` (default) or `off`; `gpt-transcribe`; expected languages `en,hi` |
+| `OPENAI_ENABLED`, `BEDROCK_ENABLED` | Also offer that provider's models in the picker when it isn't `LLM_PROVIDER` |
 | `BEDROCK_MODEL_CLAUDE_SONNET_4_5`, `BEDROCK_MODEL_MISTRAL_LARGE`, `BEDROCK_MODEL_MISTRAL_7B`, `BEDROCK_EMBEDDING_MODEL` | Bedrock model or inference-profile ids from the Bedrock console; a blank one is not offered |
 | `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_EMBEDDING_MODEL` | The local model fallback |
 | `EMAIL_MODE` | `smtp` (real mail) or `console` (written to the mail log only) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM` | Gmail SMTP with an app password |
+
+**OpenAI (the default):**
+1. Put `OPENAI_API_KEY=...` in `backend/.env`, and make sure `.env` doesn't set `LLM_PROVIDER` or `EMBEDDING_PROVIDER` to something else.
+2. Restart. On the first start the `ai` service embeds every tender, upload and help article with `text-embedding-3-small`
+   (a few cents for the demo data) into its own Chroma collections; the Ollama and Titan indexes stay on disk.
+3. Chat answers with GPT-6 Luna. An admin can make GPT-6.2 Sol or GPT-6.3 Astra the default under *Admin → AI settings*.
+
+OpenAI shut down `gpt-3.5-turbo`, `gpt-4` and `gpt-4-turbo` on 23 Oct 2026, so they can't be used. `gpt-4o` and `gpt-4.1`
+shut down on 14 Jan 2027; OpenAI names GPT-6 Luna as their replacement. Any model id your key can use can be added to
+`OPENAI_EXTRA_MODELS`. Chat uses OpenAI's Responses API with `store: false`.
+
+**Voice questions:** the microphone in the chat box records a question (up to 60 seconds), OpenAI `gpt-transcribe`
+turns it into text (about $0.0045 a minute), and the words appear in the message box to check before sending. English,
+Hindi and a mix of both work. The recording and its text are neither stored nor logged. The browser asks for microphone
+access once; it works on `localhost` and on HTTPS sites. `whisper-1` and the `gpt-4o` transcribe models shut down on
+26 Feb 2027, so they aren't used.
 
 **To switch to AWS:**
 1. Put a valid IAM key in `.env`. It needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on `arn:aws:s3:::<bucket>/tender-app/*`, plus `bedrock:InvokeModel*`.
@@ -162,6 +184,7 @@ They never send real mail or call AWS.
 
 - `backend/.env` and `backend/.keys/` are gitignored. Never commit them.
 - The AWS key and Gmail app password used during development were shared in a chat. **Rotate both.**
-  The AWS key was also rejected by AWS (`InvalidClientTokenId`), so the app currently runs on local storage and Ollama.
+  The AWS key was also rejected by AWS (`InvalidClientTokenId`), so files stay on local storage.
+- An OpenAI API key was also shared in a chat. Rotate it at https://platform.openai.com/api-keys when convenient.
 - Passwords are hashed with Argon2id; sign-in locks the account after repeated failures; refresh tokens rotate with reuse detection;
   every admin action is in the audit log.

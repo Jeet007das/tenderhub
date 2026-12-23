@@ -91,6 +91,13 @@ class EmbeddingProvider(Protocol):
     async def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
+class Transcriber(Protocol):
+    name: str
+    model: str
+
+    async def transcribe(self, audio: bytes, filename: str, content_type: str) -> str: ...
+
+
 async def complete(provider: ChatProvider, **kwargs: Any) -> tuple[str, Finished]:
     """Non-streaming helper: collect the text of one model turn (tools disabled)."""
     parts: list[str] = []

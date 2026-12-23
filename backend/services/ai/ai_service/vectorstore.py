@@ -105,10 +105,25 @@ class VectorStore:
         )
 
     async def query(self, name: str, text: str, n: int, where: dict[str, Any] | None = None) -> list[Hit]:
-        embedder, collection = self._bound(name)
-        if int(await anyio.to_thread.run_sync(collection.count)) == 0:
-            return []
+        [hits] = await self.query_many(text, [(name, n, where)])
+        return hits
+
+    async def query_many(self, text: str, requests: list[tuple[str, int, dict[str, Any] | None]]) -> list[list[Hit]]:
+        """Embed the text once and search several collections with it: one embedding call per question."""
+        embedder = self.embedder
+        collections = [self._get(name) for name, _, _ in requests]
+        if self.embedder is not embedder:
+            raise RuntimeError("the embedding model changed during the search")
+        counts = [int(await anyio.to_thread.run_sync(c.count)) for c in collections]
+        if not any(counts):
+            return [[] for _ in requests]
         [embedding] = await embedder.embed([text])
+        results: list[list[Hit]] = []
+        for (_, n, where), collection, count in zip(requests, collections, counts, strict=True):
+            results.append(await self._search(collection, embedding, n, where) if count else [])
+        return results
+
+    async def _search(self, collection: Any, embedding: list[float], n: int, where: dict[str, Any] | None) -> list[Hit]:
         result = await anyio.to_thread.run_sync(
             lambda: collection.query(
                 query_embeddings=[embedding],

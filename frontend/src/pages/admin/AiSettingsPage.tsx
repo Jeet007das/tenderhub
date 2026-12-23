@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { AiUsagePanel } from "@/components/admin/AiUsagePanel"
 import { Section } from "@/components/admin/bits"
-import { MODEL_CATALOG } from "@/components/admin/constants"
+import { MODEL_CATALOG, PROVIDER_LABELS } from "@/components/admin/constants"
 import type { AiSettings } from "@/components/admin/types"
 import { PageHeader } from "@/components/common/PageHeader"
 import { ErrorState } from "@/components/common/States"
@@ -99,8 +99,8 @@ export default function AiSettingsPage() {
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="font-mono">{m.key}</span>
-                        <Badge variant="outline" className="text-[10px] capitalize">
-                          {m.provider}
+                        <Badge variant="outline" className="text-[10px]">
+                          {PROVIDER_LABELS[m.provider] ?? m.provider}
                         </Badge>
                         {m.supports_tools ? (
                           <Badge variant="outline" className="gap-0.5 text-[10px]">

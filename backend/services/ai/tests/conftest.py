@@ -9,6 +9,7 @@ configure_test_env(
     SEED_KNOWLEDGE="true",
     BEDROCK_ENABLED="false",
     OLLAMA_ENABLED="false",
+    TRANSCRIBE_PROVIDER="fake",
 )
 
 import asyncio  # noqa: E402

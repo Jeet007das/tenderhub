@@ -1,5 +1,6 @@
 import { Cpu } from "lucide-react"
 
+import { PROVIDER_LABELS } from "@/components/admin/constants"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 import { useModels } from "./models"
@@ -16,7 +17,7 @@ export function ModelPicker({ value, onChange, disabled }: { value: string | nul
       </SelectTrigger>
       <SelectContent>
         {models.map((m) => (
-          <SelectItem key={m.key} value={m.key} title={`${m.provider}${m.supports_tools ? "" : " · answers without tools"}`}>
+          <SelectItem key={m.key} value={m.key} title={`${PROVIDER_LABELS[m.provider] ?? m.provider}${m.supports_tools ? "" : " · answers without tools"}`}>
             {m.label}
           </SelectItem>
         ))}

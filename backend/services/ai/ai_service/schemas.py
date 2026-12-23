@@ -44,6 +44,10 @@ class SendIn(BaseModel):
     model_key: str | None = Field(default=None, max_length=40)
 
 
+class TranscriptOut(BaseModel):
+    text: str
+
+
 class FeedbackIn(BaseModel):
     rating: Literal[1, -1]
     comment: str | None = Field(default=None, max_length=1000)
