@@ -388,6 +388,11 @@ Scheduler (every 10 minutes):
 | POST /api/ai/chat/sessions/{id}/messages | same | `{content, model_key?}` → **SSE** stream (see below) |
 | POST /api/ai/chat/messages/{id}/feedback | same | `{rating: 1\|-1, comment?}` |
 | POST /api/ai/chat/transcribe | same | multipart `audio` (WebM, Ogg, MP4/M4A, MP3, WAV or FLAC, ≤ 10 MB) → `{text}`. 413 `audio_too_large`, 415 `unsupported_audio`, 422 `no_speech`, 503 `voice_unavailable`. Not stored |
+| GET /api/ai/memory | `ai.chat`, feature ai_chat | `{enabled, available, limit, items: [{id, content, source: chat\|manual, session_id, created_at, updated_at}]}`: the caller's own memories, newest first |
+| PUT /api/ai/memory/settings | same | `{enabled}`: the caller's memory switch (off: nothing saved or used) |
+| POST /api/ai/memory | same | `{content}` (≤ 300 chars) → item, 201. 409 `duplicate_memory`, 409 `memory_full`, 422 `sensitive_memory` |
+| PATCH /api/ai/memory/{id}, DELETE same | same | `{content}` → item / 204. Another user's item is 404 |
+| DELETE /api/ai/memory | same | Forget everything → 204 |
 | POST /api/ai/insights/tenders/{tender_id}/summary?refresh= | `ai.insights`, feature ai_insights | `{tender_id, summary_md, key_facts: [{label, value}], eligibility_matrix: [{criterion, requirement, source}], risks: [..], checklist: [..], model_key, generated_at, cached}` |
 | POST /api/ai/insights/tenders/{tender_id}/fit | `ai.insights` (vendor org) | `{tender_id, score: 0-100, verdict: bid\|consider\|no_bid, reasons: [..], gaps: [..], model_key, generated_at}` |
 | GET /api/ai/search?q=&limit=10 | `tender.view`, feature smart_search | `{items: [TenderCard + {score}]}` (semantic search over published tenders) |

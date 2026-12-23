@@ -2,11 +2,12 @@
 // /assistant?tender=<id> starts a chat about that tender.
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { FileText, History, Sparkles } from "lucide-react"
+import { Brain, FileText, History, Sparkles } from "lucide-react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
 import { ChatPanel } from "@/components/chat/ChatPanel"
+import { MemoryDialog } from "@/components/chat/MemoryDialog"
 import { SessionList } from "@/components/chat/SessionList"
 import { chatKeys } from "@/components/chat/useChat"
 import { Badge } from "@/components/ui/badge"
@@ -107,6 +108,13 @@ export default function AssistantPage() {
               </Link>
             </Badge>
           )}
+          <MemoryDialog
+            trigger={
+              <Button variant="ghost" size="sm" aria-label="Memory: what the assistant remembers about you">
+                <Brain /> <span className="hidden sm:inline">Memory</span>
+              </Button>
+            }
+          />
         </header>
         {starting ? (
           <div className="grid flex-1 place-items-center text-sm text-muted-foreground">

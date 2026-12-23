@@ -21,7 +21,7 @@ from tenderhub_common.security import Principal, require_permissions
 from ..agent import Turn, run_turn
 from ..deps import ai_settings, bearer
 from ..models import ChatMessage, ChatSession
-from ..providers.base import LLMError, Message
+from ..providers.base import LLMError
 from ..schemas import FeedbackIn, MessageOut, SendIn, SessionIn, SessionOut, SessionPatch
 
 log = logging.getLogger("ai.chat")
@@ -141,16 +141,11 @@ async def send_message(
     model = ai.model(body.model_key or chat.model_key)
     if model is None:
         raise AppError(503, "no_model", "No AI model is enabled. Ask an administrator to enable one.")
-    window = request.app.state.settings.global_memory_window
-    previous = list(
-        await session.scalars(
-            select(ChatMessage)
-            .where(ChatMessage.session_id == chat.id, ChatMessage.status == "ok")
-            .order_by(ChatMessage.created_at.desc())
-            .limit(window)
-        )
-    )
-    history = [Message("user" if m.role == "user" else "assistant", m.content) for m in reversed(previous)]
+    memory = request.app.state.memory
+    # Short-term memory: the chat's summary plus its recent messages. Long-term: what we know about this user.
+    history = await memory.history(session, chat)
+    facts = await memory.facts(session, principal.user_id)
+    summary = chat.summary
     session.add(ChatMessage(session_id=chat.id, role="user", content=body.content, model_key=model.key))
     if chat.message_count == 0 and chat.title in ("", "New chat"):
         chat.title = next(iter(body.content.strip().splitlines()), "")[:80] or "New chat"
@@ -159,8 +154,17 @@ async def send_message(
     await session.commit()
 
     turn = Turn(
-        principal, bearer(request), body.content, history, model, ai, str(chat.tender_id) if chat.tender_id else None
+        principal,
+        bearer(request),
+        body.content,
+        history,
+        model,
+        ai,
+        str(chat.tender_id) if chat.tender_id else None,
+        summary=summary,
+        memories=facts,
     )
+    background_model = ai.model(None) or model  # the default model writes summaries and memories
     graph = request.app.state.graph
     sessionmaker = request.app.state.db.sessionmaker
     assistant_id = uuid.uuid4()
@@ -214,6 +218,14 @@ async def send_message(
                     if stored is not None:
                         stored.message_count += 1
                     await db.commit()
+            if completed and not error:
+                memory.after_turn(
+                    chat_id=chat.id,
+                    user_id=principal.user_id,
+                    question=body.content,
+                    answer=final.get("answer") or "",
+                    model=background_model,
+                )
         if error:
             yield {"event": "error", "data": json.dumps(error)}
         else:

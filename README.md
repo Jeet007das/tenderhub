@@ -140,6 +140,21 @@ OpenAI shut down `gpt-3.5-turbo`, `gpt-4` and `gpt-4-turbo` on 23 Oct 2026, so t
 shut down on 14 Jan 2027; OpenAI names GPT-6 Luna as their replacement. Any model id your key can use can be added to
 `OPENAI_EXTRA_MODELS`. Chat uses OpenAI's Responses API with `store: false`.
 
+**Chat memory:**
+- *Within a chat* the assistant sees the latest 12–20 messages word for word. Once a chat gets longer, the older
+  messages are folded into a short running summary of that chat (written in the background after an answer, so
+  replies don't wait), and the assistant reads that summary first. Long chats keep their context.
+- *Across chats* the assistant remembers lasting facts and preferences you mention about yourself or your
+  organisation, for example "We are an MSE bidding on road works in Maharashtra". Only messages that talk about
+  you ("I", "we", "our", "remember", "forget") are checked. Every new chat starts with them, so answers are tailored
+  without repeating yourself.
+- *You stay in control:* **Memory** (the brain icon in the assistant) lists everything remembered, with what came
+  from a chat and what you added. Edit or delete any item, add your own, turn memory off, or forget everything. Each
+  user only sees their own. Passwords, keys, PAN, Aadhaar, GSTIN, bank details, phone numbers and email addresses are
+  never saved. At most 50 items: when full, the oldest learned ones make room; yours are never removed automatically.
+- Deleting a chat does not delete what was learned from it; delete those under Memory.
+- Memories and summaries are never written to the logs. `MEMORY_ENABLED=false` turns memory off for everyone.
+
 **Voice questions:** the microphone in the chat box records a question (up to 60 seconds), OpenAI `gpt-transcribe`
 turns it into text (about $0.0045 a minute), and the words appear in the message box to check before sending. English,
 Hindi and a mix of both work. The recording and its text are neither stored nor logged. The browser asks for microphone

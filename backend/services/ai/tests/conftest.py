@@ -39,6 +39,7 @@ _STATE = (
     "insights",
     "toolbox_factory",
     "graph",
+    "memory",
     "background",
     "redis",
     "settings",
@@ -107,7 +108,10 @@ def tool_calls():
 async def client(db, tmp_path, tool_calls):
     async with db.engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE ai.chat_messages, ai.chat_sessions, ai.settings, ai.insight_cache, ai.kb_documents")
+            text(
+                "TRUNCATE ai.chat_messages, ai.chat_sessions, ai.settings, ai.insight_cache, ai.kb_documents, "
+                "ai.user_memories, ai.memory_prefs"
+            )
         )
     for attr in _STATE:
         if hasattr(app.state, attr):

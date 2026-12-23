@@ -3,11 +3,12 @@
 // On a tender page, new chats carry that tender as context. ⌘J / Ctrl+J toggles it.
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Maximize2, Sparkles, SquarePen, X } from "lucide-react"
+import { Brain, Maximize2, Sparkles, SquarePen, X } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { Link, useLocation, useNavigate } from "react-router"
 
 import { ChatPanel } from "@/components/chat/ChatPanel"
+import { MemoryDialog } from "@/components/chat/MemoryDialog"
 import { chatKeys } from "@/components/chat/useChat"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
@@ -130,6 +131,13 @@ export function QuickAssistant() {
                 </TooltipTrigger>
                 <TooltipContent>New chat</TooltipContent>
               </Tooltip>
+              <MemoryDialog
+                trigger={
+                  <Button variant="ghost" size="icon-sm" aria-label="Memory" title="Memory: what the assistant remembers">
+                    <Brain />
+                  </Button>
+                }
+              />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon-sm" asChild aria-label="Open the full assistant">

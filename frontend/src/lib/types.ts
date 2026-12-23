@@ -568,6 +568,25 @@ export interface AiModel {
   is_default: boolean
 }
 
+/** Something the assistant remembers about the signed-in user, from a chat or added by them. */
+export interface MemoryItem {
+  id: UUID
+  content: string
+  source: "chat" | "manual"
+  session_id: UUID | null
+  created_at: ISODate
+  updated_at: ISODate
+}
+
+export interface MemoryState {
+  /** The user's own switch. */
+  enabled: boolean
+  /** Memory is on for this TenderHub (an administrator can turn it off for everyone). */
+  available: boolean
+  limit: number
+  items: MemoryItem[]
+}
+
 export interface ChatSession {
   id: UUID
   title: string

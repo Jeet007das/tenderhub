@@ -73,7 +73,15 @@ class Settings(CommonSettings):
     consume_events: bool = True
     seed_knowledge: bool = True
     max_tool_rounds: int = 5
+    # Memory. Short-term: each turn sends the chat's latest messages verbatim (at least GLOBAL_MEMORY_WINDOW). Once a
+    # chat is SUMMARY_BATCH_MESSAGES past that, the older messages are folded into a running summary of the chat.
     global_memory_window: int = 12
+    summary_batch_messages: int = 8
+    # Long-term: lasting facts and preferences a user mentions are saved for that user and used in all their chats.
+    # Users see and manage them (and can turn memory off); MEMORY_ENABLED=false turns it off for everyone.
+    memory_enabled: bool = True
+    memory_max_items: int = 50
+    memory_prompt_chars: int = 2500
     max_message_chars: int = 4000
 
     @field_validator("chroma_dir", mode="after")

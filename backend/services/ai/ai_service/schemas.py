@@ -48,6 +48,30 @@ class TranscriptOut(BaseModel):
     text: str
 
 
+class MemoryIn(BaseModel):
+    content: str = Field(min_length=1, max_length=300)
+
+
+class MemorySettingsIn(BaseModel):
+    enabled: bool
+
+
+class MemoryItemOut(BaseModel):
+    id: uuid.UUID
+    content: str
+    source: Literal["chat", "manual"]
+    session_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryOut(BaseModel):
+    enabled: bool  # the user's switch
+    available: bool  # memory is on for this TenderHub (MEMORY_ENABLED)
+    limit: int
+    items: list[MemoryItemOut]
+
+
 class FeedbackIn(BaseModel):
     rating: Literal[1, -1]
     comment: str | None = Field(default=None, max_length=1000)

@@ -1,4 +1,4 @@
-"""AI service storage (schema `ai`): chat history, AI settings, insight cache, knowledge-base records."""
+"""AI service storage (schema `ai`): chat history and memory, AI settings, insight cache, knowledge-base records."""
 
 from __future__ import annotations
 
@@ -33,6 +33,9 @@ class ChatSession(Base):
     model_key: Mapped[str | None] = mapped_column(String(40))
     tender_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     message_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Rolling summary: the oldest `summarized_count` ok messages (by time) are condensed into `summary`.
+    summary: Mapped[str | None] = mapped_column(Text)
+    summarized_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -106,3 +109,31 @@ class KbDocument(Base):
     error: Mapped[str | None] = mapped_column(String(300))
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()
+
+
+class UserMemory(Base):
+    """A lasting fact or preference about a user, used in all their chats. Saved from chat or added by the user."""
+
+    __tablename__ = "user_memories"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    content: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(10), default="chat")  # chat | manual
+    session_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # the chat it came from (may since be deleted)
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class MemoryPreference(Base):
+    """A user's memory switch. No row means memory is on."""
+
+    __tablename__ = "memory_prefs"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

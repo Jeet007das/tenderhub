@@ -47,7 +47,16 @@ class FakeChat:
             yield ToolCallsReady([ToolCall("call_1", "search_tenders", {"query": "road", "limit": 3})])
             yield Finished(20, 5, "tool_use")
             return
-        if "Return only JSON" in system:
+        if "running summary" in system:
+            text = f"Earlier the user and the assistant exchanged {last_user.content.count('User:')} messages."
+        elif "long-term memory" in system:
+            # Saves the user's first-person sentences; "forget memory N" removes saved memory N.
+            said = re.search(r"<user_message>\n(.*?)\n</user_message>", last_user.content, re.S)
+            text_in = said.group(1) if said else ""
+            facts = [s for s in re.split(r"(?<=[.!?])\s+", text_in) if re.match(r"(?i)(we|our|i|my)\b", s)]
+            forget = [int(n) for n in re.findall(r"forget memory (\d+)", text_in)]
+            text = json.dumps({"add": facts, "remove": forget})
+        elif "Return only JSON" in system:
             text = json.dumps(FAKE_JSON)
         else:
             text = f"Answer about: {last_user.content[:60]}. Context docs: {system.count('<doc ')}."

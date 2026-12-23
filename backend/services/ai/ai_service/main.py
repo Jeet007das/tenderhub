@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -18,8 +18,9 @@ from .config import get_settings
 from .consumers import build_handlers
 from .indexing import Indexer
 from .insights import InsightService
+from .memory import MemoryService
 from .providers import ProviderHub
-from .routers import admin, chat, insights, voice
+from .routers import admin, chat, insights, memory, voice
 from .runtime import build_index, choose_embedder, spawn
 from .toolbox import mcp_toolbox_factory
 from .vectorstore import VectorStore
@@ -28,7 +29,7 @@ settings = get_settings()
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     state = app.state
     cfg = state.settings
     token = cfg.internal_service_token.get_secret_value()
@@ -61,6 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if getattr(state, "toolbox_factory", None) is None:
         state.toolbox_factory = mcp_toolbox_factory(f"{cfg.mcp_url}/mcp", token, cfg.tool_timeout_seconds)
     state.graph = build_graph(AgentDeps(cfg, state.hub, state.vectors, state.toolbox_factory))
+    state.memory = MemoryService(cfg, state.hub, state.db.sessionmaker, lambda job: spawn(state, job))
     spawn(state, build_index(state.indexer, seed=cfg.seed_knowledge, tenders=cfg.index_on_startup, documents=True))
     consumer = None
     if cfg.consume_events:
@@ -86,4 +88,5 @@ app = create_service_app(
 app.include_router(insights.router)
 app.include_router(chat.router)
 app.include_router(voice.router)
+app.include_router(memory.router)
 app.include_router(admin.router)
