@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any
 
@@ -185,7 +185,3 @@ def client_ip(request: Request) -> str:
     if forwarded and peer in {"127.0.0.1", "::1", "testclient"}:
         return forwarded.split(",")[0].strip()[:64]
     return peer[:64]
-
-
-def all_of(perms: Iterable[str]) -> frozenset[str]:
-    return frozenset(perms)

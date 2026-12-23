@@ -10,7 +10,6 @@ from typing import Any
 from fastapi import Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tenderhub_common.catalog import FEATURES
 from tenderhub_common.errors import AppError, forbidden, not_found
 from tenderhub_common.events import EventBus
 from tenderhub_common.features import FeatureGate, FeatureState
@@ -166,10 +165,6 @@ def org_out(org: Organization, member_count: int = 0) -> OrganizationOut:
 async def mirror_features(session: AsyncSession, gate: FeatureGate) -> None:
     features = await all_features(session)
     await gate.publish({f.key: FeatureState(f.enabled, tuple(f.role_keys or ())) for f in features})
-
-
-def feature_defaults() -> dict[str, bool]:
-    return {f.key: f.enabled for f in FEATURES}
 
 
 # ---- tokens and login ----------------------------------------------------------------------------

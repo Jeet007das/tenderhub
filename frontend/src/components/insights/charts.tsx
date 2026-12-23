@@ -248,25 +248,6 @@ export function BandChart({
   )
 }
 
-/** Tiny sparkline used inside KPI cards. */
-export function Sparkline({ values, className }: { values: number[]; className?: string }) {
-  const rows = values.map((v, i) => ({ i, v }))
-  const config: ChartConfig = { v: { label: "Value", color: "var(--chart-1)" } }
-  return (
-    <ChartContainer config={config} className={cn("aspect-auto h-10 w-full", className)}>
-      <AreaChart data={rows} margin={{ top: 2, bottom: 2, left: 0, right: 0 }}>
-        <defs>
-          <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="var(--color-v)" stopOpacity={0.4} />
-            <stop offset="95%" stopColor="var(--color-v)" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <Area dataKey="v" type="monotone" stroke="var(--color-v)" strokeWidth={1.8} fill="url(#spark-fill)" isAnimationActive={false} />
-      </AreaChart>
-    </ChartContainer>
-  )
-}
-
 /** Generic horizontal ranked bars: label + numeric value, with a custom formatter. */
 export function RankedBarChart({
   data,

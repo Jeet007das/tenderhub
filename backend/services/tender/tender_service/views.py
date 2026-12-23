@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from tenderhub_common.errors import AppError, not_found
+from tenderhub_common.errors import not_found
 from tenderhub_common.reference import DOMAIN_BY_KEY, STATE_BY_CODE
 from tenderhub_common.security import Principal
 
@@ -415,8 +415,3 @@ def require_bid_access(principal: Principal, bid: Bid, tender: Tender) -> str:
     if role is None:
         raise not_found("Bid")
     return role
-
-
-def ensure(condition: bool, message: str, code: str = "conflict", status: int = 409) -> None:
-    if not condition:
-        raise AppError(status, code, message)

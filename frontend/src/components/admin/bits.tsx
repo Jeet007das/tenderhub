@@ -93,7 +93,3 @@ export function Section({
     </Card>
   )
 }
-
-export function KeyCode({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{children}</code>
-}

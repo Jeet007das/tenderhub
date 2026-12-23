@@ -21,7 +21,6 @@ from chromadb.config import Settings as ChromaSettings
 from .providers.base import EmbeddingProvider
 
 log = logging.getLogger("ai.vectors")
-COLLECTIONS = ("tenders", "documents", "knowledge")
 KNOWN_SLUGS = {"amazon.titan-embed-text-v2:0": "titan_v2", "nomic-embed-text": "nomic", "hash-256": "fake"}
 
 

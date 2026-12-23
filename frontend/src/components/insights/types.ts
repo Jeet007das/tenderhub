@@ -1,5 +1,5 @@
 // Response shapes for /api/metrics/* (docs/API_CONTRACT.md §5). Kept here so lib/types stays owned by the shell.
-import type { TenderCard, UUID } from "@/lib/types"
+import type { UUID } from "@/lib/types"
 
 export interface OverviewMetrics {
   active_tenders: number
@@ -91,5 +91,3 @@ export interface BidderMetrics {
   by_domain: { domain_key?: string; domain_name?: string; count?: number; won?: number; [k: string]: unknown }[]
   by_month: { month?: string; submitted?: number; won?: number; [k: string]: unknown }[]
 }
-
-export type ClosingSoon = TenderCard[]
