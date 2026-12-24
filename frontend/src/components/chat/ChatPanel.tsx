@@ -1,8 +1,9 @@
 // A complete conversation surface: history, streaming answer, suggestions, model picker and
 // composer. Used full-size by the assistant page and compact by the quick-assistant drawer.
-import { useCallback, useState, type ReactNode } from "react"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { Sparkles } from "lucide-react"
 
+import { useAgentMode } from "@/agent/useAgentMode"
 import { ErrorState } from "@/components/common/States"
 import { Skeleton } from "@/components/ui/skeleton"
 import { http } from "@/lib/api"
@@ -55,12 +56,18 @@ export function ChatPanel({
     [model, tenderId],
   )
 
-  const chat = useChat({ sessionId, modelKey: model, createSession, onSessionCreated })
+  // The UI agent, for users who may use it and haven't paused it: the bot check starts quietly in the background.
+  const agentMode = useAgentMode({ warmUp: true })
+  const agent = useMemo(
+    () => ({ active: agentMode.active, verified: agentMode.verified, manifest: agentMode.manifest }),
+    [agentMode.active, agentMode.verified, agentMode.manifest],
+  )
+  const chat = useChat({ sessionId, modelKey: model, createSession, onSessionCreated, agent })
   const prompts = tenderId ? TENDER_PROMPTS : GENERAL_PROMPTS
   const empty = !chat.loading && !chat.loadError && chat.messages.length === 0
 
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
+    <div data-agent-chat className={cn("flex min-h-0 flex-1 flex-col", className)}>
       <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4 py-4" : "px-4 py-6 md:px-8")}>
         <div className={cn("mx-auto w-full", !compact && "max-w-3xl")}>
           {chat.loading ? (
@@ -125,7 +132,14 @@ export function ChatPanel({
               </div>
             )
           ) : (
-            <MessageList messages={chat.messages} compact={compact} onFeedback={chat.feedback} onRetry={chat.retry} onNavigate={onNavigate} />
+            <MessageList
+              messages={chat.messages}
+              compact={compact}
+              onFeedback={chat.feedback}
+              onRetry={chat.retry}
+              onNavigate={onNavigate}
+              onAgentRespond={(id, decision) => void chat.respond(id, decision)}
+            />
           )}
         </div>
       </div>
@@ -138,6 +152,7 @@ export function ChatPanel({
             disabled={chat.loading}
             autoFocus={!compact}
             compact={compact}
+            placeholder={chat.question ? "Answer the agent…" : agentMode.active ? "Ask, or tell the agent what to do…" : undefined}
             toolbar={<ModelPicker value={model} onChange={setModel} disabled={chat.streaming} />}
           />
           {footer ?? (

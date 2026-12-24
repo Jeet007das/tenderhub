@@ -329,3 +329,24 @@ async def test_voice_needs_chat_access_and_a_working_provider(client):
     await app.state.features.publish({"ai_chat": FeatureState(enabled=False)})
     r = await client.post(VOICE, files=recording(), headers=auth_headers(USER))
     assert r.json()["error"]["code"] == "feature_disabled"
+
+
+async def test_chat_shows_a_chart_and_keeps_it_with_the_message(client):
+    headers = auth_headers(USER)
+    sid = (await client.post("/ai/chat/sessions", json={"title": "Chart"}, headers=headers)).json()["id"]
+    r = await client.post(
+        f"/ai/chat/sessions/{sid}/messages", json={"content": "Show a chart of tenders by state"}, headers=headers
+    )
+    events = parse_sse(r.text)
+    names = [e for e, _ in events]
+    assert names.index("ui") < names.index("done")
+    part = next(d for e, d in events if e == "ui")["item"]
+    assert part["uri"].startswith("ui://tenderhub/chart/chart-")
+    assert part["mimeType"] == "application/vnd.tenderhub.ui+json"
+    assert part["spec"]["type"] == "bar" and part["spec"]["rows"][0] == {"state": "Maharashtra", "count": 120.0}
+    tool = [d for e, d in events if e == "tool"][-1]
+    assert (
+        tool["name"] == "render_chart" and tool["status"] == "finished" and tool["summary"] == "bar: Tenders by state"
+    )
+    stored = (await client.get(f"/ai/chat/sessions/{sid}/messages", headers=headers)).json()[1]
+    assert stored["ui"] == [part] and stored["content"]  # the text answer is kept too, for history and copy

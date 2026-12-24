@@ -130,6 +130,7 @@ async def _limited(request: Request, path: str, identity_user: str | None) -> Re
             settings.rate_limit_ai_per_minute,
             settings.rate_limit_default_per_minute,
         ),
+        settings.rate_limit_agent_per_minute,
     )
     ip = request.client.host if request.client else "unknown"
     identity = ip if per_ip or identity_user is None else f"u:{identity_user}"

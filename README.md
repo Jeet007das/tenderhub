@@ -39,13 +39,14 @@ cd ../frontend && npm install && cd ..
 `./dev.sh` then does the following:
 1. Checks Postgres, Redis and the keys.
 2. Creates the `tenderhub` database and runs every service's Alembic migrations.
-3. Starts all eight processes with honcho:
+3. Starts all nine processes with honcho:
 
 | Process | URL |
 |---|---|
 | Web app | http://localhost:5173 |
 | Gateway | http://localhost:9000 (`/api/*` and `/mcp`) |
 | identity / tender / document / ai / notification / mcp | :9001 / :9002 / :9003 / :9004 / :9005 / :9006 |
+| Playwright MCP for the UI agent (drives your Chrome tab through the Playwright Extension: [setup](docs/UI_AGENT_PLAYWRIGHT.md)) | :8931 |
 
 Each service's OpenAPI docs are at `http://localhost:900X/docs`. Stop everything with Ctrl+C.
 

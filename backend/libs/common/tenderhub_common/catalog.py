@@ -40,6 +40,7 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("ai.insights", "AI", "AI tender summaries and bid-fit scores"),
     Permission("ai.kb_manage", "AI", "Manage the AI knowledge base"),
     Permission("ai.settings", "AI", "Configure AI models and limits"),
+    Permission("ai.ui_agent", "AI", "Use the UI agent: the assistant moves pages and fills forms (costly)"),
     Permission("mcp.use", "Developer", "Create API tokens and use the MCP server"),
     Permission("tools.manage", "Developer", "Create and edit MCP tools"),
     Permission("notifications.view", "Notifications", "Receive in-app notifications"),
@@ -182,6 +183,14 @@ FEATURES: tuple[FeatureDef, ...] = (
         enabled=False,
     ),
     FeatureDef("email_notifications", "Email notifications", "Send alerts and reminders by email.", "Notifications"),
+    FeatureDef(
+        "ui_agent",
+        "AI UI agent",
+        "The assistant moves pages and fills forms from the chat. Costly: only roles with ai.ui_agent "
+        "(administrators).",
+        "AI",
+        enabled=False,
+    ),
 )
 
 
@@ -232,6 +241,7 @@ MENUS: tuple[MenuDef, ...] = (
     MenuDef("admin_orgs", "Organisations", "building-2", "/admin/organizations", "admin", 60, "admin.orgs.manage"),
     MenuDef("admin_tools", "MCP tools", "wrench", "/admin/tools", "admin", 70, "tools.manage", "tool_builder"),
     MenuDef("admin_ai", "AI settings", "bot", "/admin/ai", "admin", 80, "ai.settings"),
+    MenuDef("admin_agent", "Agent sessions", "bot", "/admin/agent", "admin", 85, "ai.ui_agent", "ui_agent"),
     MenuDef("admin_audit", "Audit log", "scroll-text", "/admin/audit", "admin", 90, "admin.audit.view"),
     MenuDef("admin_system", "System health", "activity", "/admin/system", "admin", 100, "admin.system.view"),
 )

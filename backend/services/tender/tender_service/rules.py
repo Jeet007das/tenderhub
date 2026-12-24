@@ -80,8 +80,17 @@ def validate_reference(data: dict[str, Any]) -> None:
         raise AppError(422, "validation_error", "Some fields are invalid.", problems)
 
 
+# Text columns that can't be NULL: a field the form leaves empty arrives as null and is stored as "".
+EMPTY_WHEN_CLEARED = frozenset({"summary", "description"})
+# Every other NOT NULL column keeps its stored value when null arrives (the form never means "erase" there).
+NOT_NULL = frozenset(c.name for c in Tender.__table__.columns if not c.nullable)
+
+
 def apply_input(tender: Tender, payload: schemas.TenderInput) -> list[str]:
-    """Copy provided fields onto the tender. Returns the names of fields that changed."""
+    """Copy provided fields onto the tender. Returns the names of fields that changed.
+
+    A null for a NOT NULL column never reaches the database (it used to fail the save with a 500): cleared text
+    becomes "", a cleared fee or EMD becomes 0, and anything else keeps its stored value."""
     data = payload.model_dump(exclude_unset=True)
     merged = {
         "state_code": data.get("state_code", tender.state_code),
@@ -92,7 +101,7 @@ def apply_input(tender: Tender, payload: schemas.TenderInput) -> list[str]:
     validate_reference(merged)
     changed: list[str] = []
     for field, value in data.items():
-        if field in {"boq", "documents", "tags"}:
+        if field in {"boq", "documents", "tags", "reference_no"}:
             continue
         if field in MONEY_FIELDS:
             value = money(value)
@@ -100,6 +109,10 @@ def apply_input(tender: Tender, payload: schemas.TenderInput) -> list[str]:
             value = [dict(item) for item in value]
         if field in {"tender_fee", "emd_amount"} and value is None:
             value = Decimal(0)
+        if value is None and field in EMPTY_WHEN_CLEARED:
+            value = ""
+        if value is None and field in NOT_NULL:
+            continue
         if getattr(tender, field) != value:
             setattr(tender, field, value)
             changed.append(field)

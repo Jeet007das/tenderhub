@@ -217,3 +217,25 @@ def test_argument_validation_subset():
     for bad in ({}, {"n": 0}, {"n": 1, "kind": "c"}, {"n": 1, "extra": 1}, {"n": 1.5}):
         with pytest.raises(SchemaError):
             validate_arguments(schema, bad)
+
+
+async def test_metrics_come_with_a_chart_resource(client):
+    rows = [
+        {"status": "published", "count": 836},
+        {"status": "awarded", "count": 451},
+        {"status": "under_evaluation", "count": 111},
+    ]
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(f"{TENDER}/metrics/status").mock(return_value=httpx.Response(200, json=rows))
+        async with mcp_client(auth_headers(BIDDER)) as mcp:
+            tools = {t.name: t for t in (await mcp.list_tools()).tools}
+            result = await mcp.call_tool("tender_metrics", {"group_by": "status"})
+    assert tools["tender_metrics"].meta == {"ui": {"resourceUri": "ui://tenderhub/chart/tender_metrics"}}
+    assert tools["search_tenders"].meta is None
+    assert json.loads(result.content[0].text)["rows"][0]["count"] == 836  # text first, for the model
+    embedded = result.content[1]
+    assert embedded.type == "resource" and embedded.resource.mime_type == "application/vnd.tenderhub.ui+json"
+    ui = json.loads(embedded.resource.text)
+    assert ui["uri"] == "ui://tenderhub/chart/tender_metrics" and ui["spec"]["type"] == "donut"
+    assert [r["status"] for r in ui["spec"]["rows"]] == ["Published", "Awarded", "Under evaluation"]
+    assert result.structured_content == ui["spec"]

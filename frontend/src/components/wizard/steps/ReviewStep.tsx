@@ -105,7 +105,13 @@ export function ReviewStep({
               confirmLabel="Publish"
               onConfirm={onPublish}
               trigger={
-                <Button type="button" size="lg" disabled={!saved || publishing} className="shadow-lg shadow-primary/20">
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={!saved || publishing}
+                  className="shadow-lg shadow-primary/20"
+                  data-agent-action="tender.publish"
+                >
                   {publishing ? <Spinner /> : <Rocket />} Publish tender
                 </Button>
               }

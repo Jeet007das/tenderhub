@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from tenderhub_common.db import schema_metadata
@@ -51,6 +51,8 @@ class ChatMessage(Base):
     content: Mapped[str] = mapped_column(Text, default="")
     citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # Charts, tables and stat tiles shown with the answer (tenderhub_common.ui_resources), drawn by the chat.
+    ui: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     model_key: Mapped[str | None] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(12), default="ok")
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from typing import Any, Protocol
 
+from tenderhub_common import ui_resources
 from tenderhub_common.security import INTERNAL_HEADER
 
 from .providers.base import ToolSpec
@@ -19,6 +21,10 @@ class Toolbox(Protocol):
     tools: list[ToolSpec]
 
     async def call(self, name: str, arguments: dict[str, Any]) -> tuple[str, bool]: ...
+
+    def take_ui(self) -> list[dict[str, Any]]:
+        """UI resources (charts, tables) the last calls returned, once each."""
+        ...
 
     async def __aenter__(self) -> Toolbox: ...
 
@@ -33,6 +39,9 @@ class EmptyToolbox:
 
     async def call(self, name: str, arguments: dict[str, Any]) -> tuple[str, bool]:
         return "No tools are available.", False
+
+    def take_ui(self) -> list[dict[str, Any]]:
+        return []
 
     async def __aenter__(self) -> EmptyToolbox:
         return self
@@ -49,6 +58,7 @@ class McpToolbox:
         self.tools: list[ToolSpec] = []
         self._client: Any = None
         self._stack: AsyncExitStack | None = None
+        self._ui: list[dict[str, Any]] = []
 
     async def __aenter__(self) -> McpToolbox:
         import httpx2
@@ -89,11 +99,36 @@ class McpToolbox:
         except Exception as exc:
             return f"The tool failed ({type(exc).__name__}).", False
         text = "\n".join(getattr(c, "text", "") for c in result.content if getattr(c, "text", None))
+        if not result.is_error:
+            self._ui.extend(ui_from_content(result.content))
         return text, not result.is_error
+
+    def take_ui(self) -> list[dict[str, Any]]:
+        out, self._ui = self._ui, []
+        return out
 
     async def __aexit__(self, *exc: object) -> None:
         if self._stack is not None:
             await self._stack.aclose()
+
+
+def ui_from_content(content: list[Any]) -> list[dict[str, Any]]:
+    """TenderHub UI resources embedded in a tool result, re-validated here (the MCP server is trusted, its data less
+    so). Anything else embedded is ignored."""
+    out: list[dict[str, Any]] = []
+    for block in content:
+        res = getattr(block, "resource", None) if getattr(block, "type", None) == "resource" else None
+        text = getattr(res, "text", None)
+        if res is None or not isinstance(text, str):
+            continue
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            continue
+        found = ui_resources.from_resource(str(res.uri), str(res.mime_type or ""), payload)
+        if found is not None:
+            out.append(found)
+    return out[:4]
 
 
 def mcp_toolbox_factory(url: str, internal_token: str, timeout: float) -> ToolboxFactory:

@@ -128,6 +128,40 @@ async def test_vendor_cannot_create_and_draft_is_private(client: AsyncClient) ->
     assert (await client.get(f"/tenders/{draft['id']}", headers=h(person("bidder")))).status_code == 404
 
 
+async def test_wizard_saves_with_blank_and_read_only_fields(client: AsyncClient) -> None:
+    """The wizard sends empty fields as null and echoes the reference number back: neither may break a save."""
+    off = person("procurement_officer", org_id=BUYER)
+    r = await client.post(
+        "/tenders",
+        json={"title": "Draft with blank contact", "summary": None, "contact_name": None, "contact_email": None},
+        headers=h(off),
+    )
+    assert r.status_code == 201, r.text
+    draft = r.json()
+    assert draft["contact_email"] == off.email
+    assert draft["contact_name"] == off.name
+    reference = draft["reference_no"]
+
+    blanks = {
+        "reference_no": "MY-OWN/1",
+        "summary": None,
+        "description": None,
+        "covers": None,
+        "reverse_auction": None,
+        "eligibility": None,
+        "tags": None,
+    }
+    r = await client.patch(f"/tenders/{draft['id']}", json=blanks, headers=h(off))
+    assert r.status_code == 200, r.text
+    saved = r.json()
+    assert saved["reference_no"] == reference
+    assert saved["summary"] == ""
+    assert saved["description"] == ""
+    assert saved["covers"] == draft["covers"]
+    assert saved["reverse_auction"] is draft["reverse_auction"]
+    assert saved["contact_email"] == off.email
+
+
 async def test_district_must_belong_to_state(client: AsyncClient) -> None:
     off = person("procurement_officer", org_id=BUYER)
     r = await client.post("/tenders", json=full_tender(district=district("KA")), headers=h(off))

@@ -69,7 +69,7 @@ def effective_features(features: list[Feature], role_keys: set[str], is_super_ad
     return result
 
 
-def principal_for(user: User, *, via: str = "session") -> Principal:
+def principal_for(user: User, *, via: str = "session", session_id: str = "") -> Principal:
     org = user.organization
     return Principal(
         user_id=user.id,
@@ -81,6 +81,7 @@ def principal_for(user: User, *, via: str = "session") -> Principal:
         roles=frozenset(user.role_keys),
         permissions=frozenset(user.permission_codes),
         via=via,
+        session_id=session_id,
     )
 
 
@@ -227,13 +228,21 @@ async def login_response(
     settings: Settings,
     *,
     issue_refresh: bool = True,
+    sid: uuid.UUID | None = None,
 ) -> LoginResponse:
+    """`sid` is the login session (the refresh-token family); a new login starts one."""
     if issue_refresh:
-        _, raw = await create_refresh_token(session, user, request, settings)
+        record, raw = await create_refresh_token(session, user, request, settings)
         set_refresh_cookie(response, settings, raw)
-    token, ttl = signer(request).sign(principal_for(user))
+        sid = record.family_id
+    token, ttl = signer(request).sign(principal_for(user, session_id=str(sid) if sid else ""))
     features = await all_features(session)
-    return LoginResponse(access_token=token, expires_in=ttl, user=me_out(user, features))
+    return LoginResponse(
+        access_token=token,
+        expires_in=ttl,
+        user=me_out(user, features),
+        idle_timeout_seconds=max(settings.session_idle_minutes, 0) * 60,
+    )
 
 
 async def revoke_user_sessions(session: AsyncSession, user_id: uuid.UUID) -> None:
@@ -255,6 +264,16 @@ async def revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
 # ---- events --------------------------------------------------------------------------------------
 def bus(request: Request) -> EventBus:
     return request.app.state.bus  # type: ignore[no-any-return]
+
+
+async def session_ended(request: Request, user_id: uuid.UUID, sid: uuid.UUID | None, reason: str) -> None:
+    """Tell other services a login session ended (sid None: all of the user's sessions). The AI service stops
+    any UI agent run that belongs to it."""
+    await bus(request).publish_safe(
+        "auth.session_ended",
+        {"user_id": str(user_id), "sid": str(sid) if sid else None, "reason": reason},
+        actor_id=str(user_id),
+    )
 
 
 def link(settings: Settings, path: str, token: str) -> str:

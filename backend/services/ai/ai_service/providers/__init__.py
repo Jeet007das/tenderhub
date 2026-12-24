@@ -25,13 +25,14 @@ from .base import (
     Transcriber,
 )
 from .bedrock import BedrockChat, BedrockEmbeddings, classify
+from .compat import CompatChat
 from .fake import FakeChat, FakeEmbeddings, FakeTranscriber
 from .health import ProviderHealth, Status
 from .ollama import OllamaChat, OllamaEmbeddings
-from .openai import OpenAIChat, OpenAIEmbeddings, OpenAITranscriber, model_label
+from .openai import AzureOpenAIChat, OpenAIChat, OpenAIEmbeddings, OpenAITranscriber, azure_base_url, model_label
 
 log = logging.getLogger("ai.providers")
-CLOUD = ("openai", "bedrock")  # providers that fall back to Ollama
+CLOUD = ("openai", "azure", "bedrock", "compat")  # providers that fall back to Ollama
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,9 +69,27 @@ def available_providers(settings: Settings) -> set[str]:
         providers.add("openai")
     if settings.bedrock_enabled:
         providers.add("bedrock")
+    if settings.azure_openai_endpoint and azure_deployments(settings):
+        providers.add("azure")
+    if settings.compat_base_url and compat_model_ids(settings):
+        providers.add("compat")
     if settings.ollama_enabled or (settings.llm_provider in CLOUD and settings.ollama_fallback):
         providers.add("ollama")
     return providers
+
+
+def azure_deployments(settings: Settings) -> dict[str, str]:
+    """AZURE_OPENAI_DEPLOYMENTS ("prod-mini=gpt-5-mini,…") as deployment -> model. A bare name is its own model."""
+    out: dict[str, str] = {}
+    for item in settings.azure_openai_deployments.split(","):
+        deployment, _, model = item.partition("=")
+        if deployment.strip():
+            out[deployment.strip()] = model.strip() or deployment.strip()
+    return out
+
+
+def compat_model_ids(settings: Settings) -> list[str]:
+    return list(dict.fromkeys(m.strip() for m in settings.compat_models.split(",") if m.strip()))
 
 
 def openai_efforts(settings: Settings) -> dict[str, str]:
@@ -90,6 +109,20 @@ def build_models(settings: Settings) -> dict[str, ModelInfo]:
         *(
             ModelInfo(model_id, model_label(model_id), "openai", model_id, True)
             for model_id in openai_model_ids(settings)
+        ),
+        *(
+            ModelInfo(f"azure-{deployment}", f"{model_label(model)} · Azure", "azure", deployment, True)
+            for deployment, model in azure_deployments(settings).items()
+        ),
+        *(
+            ModelInfo(
+                f"compat-{model_id}",
+                f"{model_id} · {settings.compat_label}",
+                "compat",
+                model_id,
+                settings.compat_supports_tools,
+            )
+            for model_id in compat_model_ids(settings)
         ),
         ModelInfo("claude-sonnet-4-5", "Claude Sonnet 4.5", "bedrock", settings.bedrock_model_claude_sonnet_4_5, True),
         ModelInfo("mistral-large", "Mistral Large", "bedrock", settings.bedrock_model_mistral_large, True),
@@ -123,6 +156,12 @@ class ProviderHub:
                 long_cooldown=settings.bedrock_retry_after_seconds,
                 short_cooldown=settings.bedrock_transient_retry_seconds,
             ),
+            "azure": ProviderHealth(
+                "Azure OpenAI",
+                long_cooldown=settings.azure_retry_after_seconds,
+                short_cooldown=settings.azure_transient_retry_seconds,
+            ),
+            "compat": ProviderHealth(settings.compat_label, long_cooldown=120.0, short_cooldown=20.0),
             "ollama": ProviderHealth("Ollama", long_cooldown=30.0, short_cooldown=15.0),
         }
         self._chat: dict[str, Any] = {}
@@ -141,6 +180,14 @@ class ProviderHub:
         """Read the key again each time an OpenAI client is (re)built, so a corrected key takes over after the
         breaker's cooldown without a restart."""
         key = self._current_settings().openai_api_key
+        return key.get_secret_value() if key else None
+
+    def _azure_key(self) -> str | None:
+        key = self._current_settings().azure_openai_api_key
+        return key.get_secret_value() if key else None
+
+    def _compat_key(self) -> str | None:
+        key = self._current_settings().compat_api_key
         return key.get_secret_value() if key else None
 
     def _aws_credentials(self) -> tuple[str | None, str | None]:
@@ -162,6 +209,22 @@ class ProviderHub:
                     reasoning_effort=s.openai_reasoning_effort,
                     efforts=openai_efforts(s),
                     reasoning_token_reserve=s.openai_reasoning_token_reserve,
+                )
+            elif provider == "azure":
+                self._chat[provider] = AzureOpenAIChat(
+                    self._azure_key,
+                    base_url=azure_base_url(s.azure_openai_endpoint),
+                    timeout=s.openai_timeout_seconds,
+                    first_event_timeout=s.openai_first_event_timeout_seconds,
+                    reasoning_effort=s.openai_reasoning_effort,
+                    efforts=openai_efforts(s),
+                    reasoning_token_reserve=s.openai_reasoning_token_reserve,
+                    auth_header="api-key",
+                    base_models=azure_deployments(s),
+                )
+            elif provider == "compat":
+                self._chat[provider] = CompatChat(
+                    self._compat_key, base_url=s.compat_base_url, timeout=s.llm_timeout_seconds
                 )
             elif provider == "bedrock":
                 self._chat[provider] = BedrockChat(s.aws_region, self._aws_credentials, s.llm_timeout_seconds)
@@ -202,6 +265,7 @@ class ProviderHub:
         tools: list[ToolSpec] | None = None,
         temperature: float = 0.2,
         max_tokens: int = 1200,
+        reasoning_summary: bool = False,
     ) -> AsyncIterator[StreamEvent | Answering]:
         """Stream one model turn. A failure before any output moves on to the fallback; a failure after output
         has been streamed is raised as LLMError (the answer is never silently switched midway)."""
@@ -218,6 +282,7 @@ class ProviderHub:
                     temperature=temperature,
                     max_tokens=max_tokens,
                     supports_system=candidate.supports_system,
+                    reasoning_summary=reasoning_summary,
                 ):
                     if not announced:
                         announced = True

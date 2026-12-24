@@ -35,6 +35,7 @@ class Principal:
     permissions: frozenset[str] = field(default_factory=frozenset)
     token_id: str = ""
     via: str = "session"  # session | api_token
+    session_id: str = ""  # the login session (identity's refresh-token family); empty for API tokens
 
     def has(self, *perms: str) -> bool:
         return all(p in self.permissions for p in perms)
@@ -61,7 +62,7 @@ class Principal:
             "roles": sorted(self.roles),
             "perms": sorted(self.permissions),
             "via": self.via,
-        }
+        } | ({"sid": self.session_id} if self.session_id else {})
 
     @classmethod
     def from_claims(cls, claims: dict[str, Any]) -> Principal:
@@ -77,6 +78,7 @@ class Principal:
             permissions=frozenset(claims.get("perms") or ()),
             token_id=claims.get("jti", ""),
             via=claims.get("via", "session"),
+            session_id=str(claims.get("sid") or ""),
         )
 
 

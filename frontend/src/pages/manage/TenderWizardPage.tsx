@@ -2,6 +2,7 @@
 // /manage/tenders/new creates the draft on the first save, then moves to /manage/tenders/:id/edit,
 // where every change is autosaved (debounced PATCH). Published tenders are read-only here:
 // changes go through a corrigendum.
+// The UI agent can fill this form and press its buttons (Next, Save draft, Publish) through the same handlers.
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -10,6 +11,8 @@ import { useForm, useFormState, useWatch, type Control, type FieldPath, type Use
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
+import { TENDER_WIZARD_DEPENDS, TENDER_WIZARD_FIELD_NAMES } from "@/agent/forms"
+import { useAgentAction, useAgentForm } from "@/agent/registry"
 import { PageHeader } from "@/components/common/PageHeader"
 import { ErrorState } from "@/components/common/States"
 import { TenderStatusBadge } from "@/components/common/StatusBadge"
@@ -24,6 +27,7 @@ import { BoqEditor } from "@/components/wizard/BoqEditor"
 import { useLinkedDocuments } from "@/components/wizard/documents"
 import { SaveIndicator } from "@/components/wizard/SaveIndicator"
 import {
+  defaultCovers,
   emptyTender,
   fromTender,
   publishIssues,
@@ -154,6 +158,21 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
     return () => sub.unsubscribe()
   }, [form])
 
+  // Set from code (the agent), not typed: keep the number of covers and the cover rows in step.
+  // (Typing goes through EvaluationStep's own onCovers.)
+  useEffect(() => {
+    const sub = form.watch((v, { name, type }) => {
+      if (type === "change") return
+      const rows = v.cover_details ?? []
+      if (name === "covers" && v.covers && rows.length !== v.covers) {
+        form.setValue("cover_details", defaultCovers(v.covers), { shouldDirty: true })
+      } else if (name === "cover_details" && rows.length >= 1 && rows.length <= 3 && rows.length !== v.covers) {
+        form.setValue("covers", rows.length, { shouldDirty: true, shouldValidate: true })
+      }
+    })
+    return () => sub.unsubscribe()
+  }, [form])
+
   const goto = useCallback(
     (key: StepKey) => {
       setVisited((prev) => new Set(prev).add(key))
@@ -167,14 +186,14 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
     [setParams],
   )
 
-  /** POST the first save, then continue on the edit URL. */
+  /** POST the first save, then continue on the edit URL. Resolves to the new tender's id, or null. */
   const create = useCallback(
-    async (nextStep: StepKey) => {
+    async (nextStep: StepKey): Promise<string | null> => {
       const ok = await form.trigger("title")
       if (!ok) {
         toast.error("Give the tender a title first")
         if (stepKey !== "basics") goto("basics")
-        return
+        return null
       }
       setCreating(true)
       try {
@@ -184,9 +203,11 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
         void qc.invalidateQueries({ queryKey: ["tenders", "mine"] })
         toast.success("Draft created", { description: "Changes now save automatically." })
         navigate(`/manage/tenders/${t.id}/edit?step=${nextStep}`, { replace: true })
+        return t.id
       } catch (e) {
         applyServerErrors(e)
         toast.error(e instanceof ApiError ? e.message : "Couldn't create the draft")
+        return null
       } finally {
         setCreating(false)
       }
@@ -194,32 +215,42 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
     [form, goto, navigate, qc, stepKey, applyServerErrors],
   )
 
-  const saveDraft = useCallback(async () => {
+  /** Save now. Resolves to the tender's id when saved, or null. */
+  const saveDraft = useCallback(async (): Promise<string | null> => {
     if (!id) return create(stepKey)
     const ok = await flush()
     if (ok) toast.success("Draft saved")
     else if (form.getValues("title").trim().length < 5) toast.error("Give the tender a title of at least 5 characters")
     else toast.error("Couldn't save the draft")
+    return ok ? id : null
   }, [id, create, stepKey, flush, form])
 
-  const next = async () => {
+  const next = async (): Promise<boolean> => {
     const fields = step.fields as readonly FieldPath<TenderFormValues>[]
     if (fields.length && !(await form.trigger([...fields]))) {
       toast.error("Fix the highlighted fields to continue")
-      return
+      return false
     }
     const target = STEPS[Math.min(stepIndex + 1, STEPS.length - 1)].key
-    if (!id) return create(target)
+    if (!id) return Boolean(await create(target))
     goto(target)
+    return true
   }
 
-  const publish = async () => {
-    if (!id) return
+  /** Publish the draft. Resolves to null when published, otherwise to why not (the server's own issues when it
+   * refused, so the agent can ask for exactly what is missing). */
+  const publish = async (): Promise<{ message: string; issues: Issue[] } | null> => {
+    if (!id) return { message: "Save the draft before publishing.", issues: [] }
     setPublishing(true)
     try {
       if (!(await flush())) {
         toast.error("Save the latest changes before publishing")
-        return
+        const issues = Object.entries(fieldErrors([...FORM_FIELDS])).map(([field, message]) => ({
+          field,
+          message,
+          step: stepForField(field),
+        }))
+        return { message: "The latest changes couldn't be saved, so the tender wasn't published.", issues }
       }
       const res = await http.post<{ tender: TenderDetail; warnings: Warning[] }>(`/tenders/${id}/publish`)
       setServerIssues([])
@@ -230,6 +261,7 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
         description: res.warnings?.length ? res.warnings.map((w) => w.message).join(" · ") : "Bidders can now see it.",
       })
       navigate(`/tenders/${id}`)
+      return null
     } catch (e) {
       if (e instanceof ApiError && e.code === "publish_validation") {
         const details = Array.isArray(e.details) ? (e.details as Warning[]) : []
@@ -240,13 +272,70 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
         }
         setVisited(new Set(STEPS.map((s) => s.key)))
         toast.error("Publishing was blocked", { description: `${issues.length} ${issues.length === 1 ? "issue" : "issues"} to fix.` })
-      } else {
-        toast.error(e instanceof ApiError ? e.message : "Couldn't publish the tender")
+        return { message: "The server refused to publish the tender.", issues }
       }
+      const message = e instanceof ApiError ? e.message : "Couldn't publish the tender"
+      toast.error(message)
+      return { message, issues: [] }
     } finally {
       setPublishing(false)
     }
   }
+
+  // The UI agent: this form (with its own validation and autosave) and the buttons below.
+  const fieldErrors = (names: readonly string[]) => {
+    const out: Record<string, string> = {}
+    for (const name of names) {
+      const message = form.getFieldState(name as FieldPath<TenderFormValues>).error?.message
+      if (message) out[name] = message
+    }
+    return out
+  }
+  useAgentForm("tender_wizard", form, {
+    fields: TENDER_WIZARD_FIELD_NAMES,
+    dependsOn: TENDER_WIZARD_DEPENDS,
+    autosaves: Boolean(id),
+    step: () => stepKey,
+    reveal: (names) => {
+      const steps = names.map(stepForField)
+      if (steps.length && !steps.includes(stepKey)) goto(steps[0])
+    },
+    save: () => (id ? flush() : Promise.resolve(false)),
+  })
+  useAgentAction("tender.goto_step", ({ step: target }) => {
+    const found = STEPS.find((s) => s.key === target)
+    if (!found) return { ok: false, message: `Unknown step. Steps: ${STEPS.map((s) => s.key).join(", ")}` }
+    goto(found.key)
+    return { ok: true, detail: { step: found.key } }
+  })
+  useAgentAction("tender.next", async () => {
+    const ok = await next()
+    return ok
+      ? { ok: true }
+      : { ok: false, message: "This step has errors to fix first.", detail: { errors: fieldErrors(step.fields as readonly string[]) } }
+  })
+  useAgentAction("tender.save_draft", async () => {
+    const saved = await saveDraft()
+    return saved
+      ? { ok: true, path: `/manage/tenders/${saved}/edit`, detail: { tender_id: saved } }
+      : { ok: false, message: "The draft wasn't saved.", detail: { errors: fieldErrors(["title"]) } }
+  })
+  useAgentAction(
+    "tender.publish",
+    async () => {
+      if (!id) return { ok: false, message: "Save the draft before publishing." }
+      const failed = await publish()
+      if (!failed) return { ok: true, path: `/tenders/${id}` }
+      // The server's reasons when it gave them; the form's own checklist otherwise.
+      const issues = (failed.issues.length ? failed.issues : publishIssues(form.getValues())).map((i) => ({
+        field: i.field,
+        step: i.step,
+        message: i.message,
+      }))
+      return { ok: false, message: failed.message, detail: { issues } }
+    },
+    can("tender.publish"),
+  )
 
   // ⌘S / Ctrl+S saves.
   useEffect(() => {
@@ -350,7 +439,9 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
                   documentsCount={id ? (docs.data?.length ?? 0) : undefined}
                   onGoto={goto}
                   canPublish={can("tender.publish")}
-                  onPublish={publish}
+                  onPublish={async () => {
+                    await publish()
+                  }}
                   publishing={publishing}
                   saved={Boolean(id)}
                 />
@@ -366,11 +457,17 @@ function Wizard({ id, tender }: { id?: string; tender?: TenderDetail }) {
               <span className="hidden text-xs text-muted-foreground xl:inline">
                 <Kbd>⌘</Kbd> <Kbd>S</Kbd> saves
               </span>
-              <Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={creating || autosave.status === "saving"}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void saveDraft()}
+                disabled={creating || autosave.status === "saving"}
+                data-agent-action="tender.save_draft"
+              >
                 {creating ? <Spinner /> : <Save />} Save draft
               </Button>
               {!isLast && (
-                <Button type="button" onClick={() => void next()} disabled={creating}>
+                <Button type="button" onClick={() => void next()} disabled={creating} data-agent-action="tender.next">
                   <span className="hidden sm:inline">Next: {STEPS[stepIndex + 1].label}</span>
                   <span className="sm:hidden">Next</span>
                   <ArrowRight />
@@ -433,7 +530,9 @@ function WizardStepper({
     return { states, counts }
   }, [errors, serverIssues, issues, visited, documentsCount, current])
 
-  return <Stepper steps={STEPS} current={current} states={states} issueCounts={counts} onSelect={onSelect} />
+  return (
+    <Stepper steps={STEPS} current={current} states={states} issueCounts={counts} onSelect={onSelect} agentAction="tender.goto_step" />
+  )
 }
 
 function ReviewContainer({

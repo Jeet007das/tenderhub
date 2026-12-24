@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from .providers import Answering, ModelInfo, ProviderHub
 from .providers.base import Finished, Message, TextDelta, ToolCall, ToolCallsReady
 from .settings_store import EffectiveSettings
 from .toolbox import EmptyToolbox, Toolbox, ToolboxFactory
+from .ui_tools import RENDER_CHART, RENDER_CHART_TOOL, describe_render, render_chart
 from .vectorstore import Hit, VectorStore
 
 log = logging.getLogger("ai.agent")
@@ -56,6 +58,7 @@ class ChatState(TypedDict, total=False):
     citations: list[dict[str, Any]]
     usage: dict[str, int]
     answered: dict[str, Any]
+    ui: list[dict[str, Any]]
 
 
 @dataclass(slots=True)
@@ -138,6 +141,19 @@ def tender_citations_from_tool(text: str) -> list[dict[str, Any]]:
     return found
 
 
+MAX_UI_PARTS = 4
+# A question asking to see data, not only to be told it: charts the data tools attach are shown only then.
+VISUAL = re.compile(
+    r"\b(chart|graph|plot|visual\w*|trend|breakdown|distribution|split|share|pie|donut|bar|line|histogram|"
+    r"heat ?map|table|tabular|dashboard|compare|comparison|by (month|state|domain|status|year))\b",
+    re.I,
+)
+
+
+def wants_visual(question: str) -> bool:
+    return bool(VISUAL.search(question))
+
+
 def describe_call(call: ToolCall) -> str:
     parts = [f"{k}={v}" for k, v in list(call.arguments.items())[:3]]
     text = call.name.replace("_", " ") + (f" ({', '.join(parts)})" if parts else "")
@@ -168,6 +184,13 @@ def system_prompt(turn: Turn, context: str, focus_ref: str | None) -> str:
         "- Procurement guidance is general, not legal advice; say so when it matters, and say when you are unsure.",
         "- Be concise. Use markdown: short paragraphs, bullet lists, and tables for comparisons.",
     ]
+    if turn.model.supports_tools:
+        lines.append(
+            f"- When the user asks for a chart, graph, trend, breakdown or visual comparison, get the numbers with the "
+            f"data tools, then call {RENDER_CHART} to show them in the chat (any chart type, a table or stat tiles), "
+            "then add one or two sentences on what it shows. Never draw charts in text or ASCII. Some data tools "
+            "already show their own chart; their result says so."
+        )
     if turn.ai.system_prompt_extra.strip():
         lines.append(f"Administrator guidance: {turn.ai.system_prompt_extra.strip()[:1500]}")
     if focus_ref:
@@ -255,11 +278,14 @@ def build_graph(deps: AgentDeps) -> Any:
         tool_log: list[dict[str, Any]] = []
         tool_citations: list[dict[str, Any]] = []
         usage = {"input_tokens": 0, "output_tokens": 0}
+        ui: list[dict[str, Any]] = []
+        show_attached = wants_visual(turn.question)
         box: Toolbox = deps.toolbox_factory(turn.bearer) if turn.model.supports_tools else EmptyToolbox()
         async with box:
             rounds = max(deps.settings.max_tool_rounds, 0)
+            tools = [*box.tools, RENDER_CHART_TOOL] if turn.model.supports_tools else []
             for round_no in range(rounds + 1):
-                offer = box.tools if round_no < rounds and box.tools else None
+                offer = tools if round_no < rounds and tools else None
                 calls: list[ToolCall] = []
                 round_parts: list[str] = []
                 first = True
@@ -292,10 +318,30 @@ def build_graph(deps: AgentDeps) -> Any:
                     break
                 messages.append(Message("assistant", "".join(round_parts), tool_calls=calls))
                 for call in calls:
-                    summary = describe_call(call)
+                    charting = call.name == RENDER_CHART
+                    summary = describe_render(call.arguments) if charting else describe_call(call)
                     writer({"event": "tool", "data": {"name": call.name, "status": "started", "summary": summary}})
                     started = time.perf_counter()
-                    result, ok = await box.call(call.name, call.arguments)
+                    parts: list[dict[str, Any]] = []
+                    if charting:
+                        result, ok, part = render_chart(call.arguments)
+                        parts = [part] if part else []
+                    else:
+                        result, ok = await box.call(call.name, call.arguments)
+                        attached = box.take_ui() if hasattr(box, "take_ui") else []
+                        if attached and show_attached:
+                            parts = attached
+                            result += (
+                                "\n(The user now sees this as a chart: "
+                                + "; ".join(p["text"] for p in attached)
+                                + ". Don't draw it again.)"
+                            )
+                    room = MAX_UI_PARTS - len(ui)
+                    if parts and room <= 0:
+                        result, parts = f"{result}\n(Not shown: the chat already has {MAX_UI_PARTS} charts.)", []
+                    for part in parts[:room]:
+                        ui.append(part)
+                        writer({"event": "ui", "data": {"item": part}})
                     duration = int((time.perf_counter() - started) * 1000)
                     status = "finished" if ok else "failed"
                     writer(
@@ -317,11 +363,12 @@ def build_graph(deps: AgentDeps) -> Any:
                     )
         log.info("answered with %d tool calls, %d output tokens", len(tool_log), usage["output_tokens"])
         return {
-            "answer": "".join(answer).strip(),
+            "answer": "".join(answer).strip() or "\n\n".join(p["text"] for p in ui),
             "tool_log": tool_log,
             "tool_citations": tool_citations,
             "usage": usage,
             "answered": answered,
+            "ui": ui,
         }
 
     async def finalize(state: ChatState) -> ChatState:
@@ -343,7 +390,7 @@ def build_graph(deps: AgentDeps) -> Any:
         writer = get_stream_writer()
         writer({"event": "token", "data": {"text": state["blocked"]}})
         writer({"event": "citations", "data": {"items": []}})
-        return {"answer": state["blocked"], "citations": [], "tool_log": [], "usage": {}}
+        return {"answer": state["blocked"], "citations": [], "tool_log": [], "usage": {}, "ui": []}
 
     graph = StateGraph(ChatState)
     graph.add_node("guard", guard)

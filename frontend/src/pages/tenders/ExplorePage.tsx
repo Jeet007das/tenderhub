@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import { toast } from "sonner"
 
+import { useAgentView } from "@/agent/registry"
 import { PageControls } from "@/components/common/DataTable"
 import { ErrorState, EmptyState } from "@/components/common/States"
 import { FilterSidebar } from "@/components/tenders/FilterSidebar"
@@ -130,6 +131,23 @@ export default function ExplorePage() {
   const items: TenderLike[] = (smart ? ai.data?.items : search.data?.items) ?? []
   const total = smart ? items.length : (search.data?.total ?? 0)
   const facetCount = activeFilterCount(filters)
+
+  // What the UI agent reads here: the result count and the first results (no search text, only what's shown).
+  useAgentView(() => ({
+    total,
+    loading: active.isLoading,
+    results: items.slice(0, 10).map((t) => ({
+      id: t.id,
+      reference_no: t.reference_no,
+      title: t.title,
+      state: t.state_name,
+      domain: t.domain_name,
+      status: t.status,
+      estimated_value: t.estimated_value,
+      closes: t.bid_submission_end,
+      days_left: t.days_left,
+    })),
+  }))
 
   const exportCsv = async () => {
     setExporting(true)

@@ -207,3 +207,29 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* The UI agent points at a field or text it is working on (src/agent/executor.ts adds and removes the class). */
+.agent-highlight {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 6px color-mix(in oklch, var(--primary) 18%, transparent);
+  transition: outline-color 0.2s, box-shadow 0.2s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-highlight {
+    animation: agent-pulse 1.1s ease-in-out 2;
+  }
+}
+@keyframes agent-pulse {
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in oklch, var(--primary) 8%, transparent);
+  }
+}
+
+/* While the UI agent's browser executor (Playwright MCP) types and clicks in this tab, the floating chat lets clicks
+   through to the page underneath, so it never blocks a field or button. It stays visible; the flag clears itself. */
+html[data-agent-driving] [data-agent-overlay],
+html[data-agent-driving] [data-agent-overlay] * {
+  pointer-events: none !important;
+}

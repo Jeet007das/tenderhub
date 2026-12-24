@@ -6,6 +6,8 @@ import { Brain, FileText, History, Sparkles } from "lucide-react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
+import { useAgentMode } from "@/agent/useAgentMode"
+import { AgentToggle } from "@/components/agent/AgentToggle"
 import { ChatPanel } from "@/components/chat/ChatPanel"
 import { MemoryDialog } from "@/components/chat/MemoryDialog"
 import { SessionList } from "@/components/chat/SessionList"
@@ -18,6 +20,7 @@ import { ApiError, http } from "@/lib/api"
 import type { ChatSession, TenderDetail } from "@/lib/types"
 
 export default function AssistantPage() {
+  const agentMode = useAgentMode()
   const { sessionId } = useParams()
   const [params] = useSearchParams()
   const tenderParam = params.get("tender")
@@ -108,6 +111,7 @@ export default function AssistantPage() {
               </Link>
             </Badge>
           )}
+          <AgentToggle mode={agentMode} />
           <MemoryDialog
             trigger={
               <Button variant="ghost" size="sm" aria-label="Memory: what the assistant remembers about you">

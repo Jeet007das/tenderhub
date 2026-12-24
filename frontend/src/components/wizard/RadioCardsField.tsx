@@ -49,6 +49,8 @@ export function RadioCardsField<T extends FieldValues, V extends string | number
           {description && <FieldDescription>{description}</FieldDescription>}
           <RadioGroup
             name={name}
+            data-agent-field={name}
+            data-agent-control="radio"
             value={field.value == null ? "" : String(field.value)}
             onValueChange={(raw) => {
               const opt = options.find((o) => String(o.value) === raw)
@@ -74,7 +76,7 @@ export function RadioCardsField<T extends FieldValues, V extends string | number
                     (disabled || o.disabled) && "pointer-events-none opacity-60",
                   )}
                 >
-                  <RadioGroupItem id={itemId} value={String(o.value)} disabled={o.disabled} className="mt-0.5" />
+                  <RadioGroupItem id={itemId} value={String(o.value)} disabled={o.disabled} data-agent-option={String(o.value)} className="mt-0.5" />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-2 text-sm font-medium">
                       {o.icon && <span className={cn("text-muted-foreground", checked && "text-primary")}>{o.icon}</span>}

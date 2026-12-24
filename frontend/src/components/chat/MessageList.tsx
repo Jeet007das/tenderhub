@@ -5,6 +5,7 @@ import {
   AlertCircle,
   BarChart3,
   BookOpen,
+  Bot,
   CalendarClock,
   Check,
   Copy,
@@ -28,6 +29,7 @@ import {
 import { Link } from "react-router"
 import { toast } from "sonner"
 
+import { AgentActivity } from "@/components/agent/AgentActivity"
 import { UserAvatar } from "@/components/common/UserAvatar"
 import { Button } from "@/components/ui/button"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
@@ -53,6 +55,7 @@ const TOOLS: Record<string, { icon: LucideIcon; running: string; done: string }>
   add_to_watchlist: { icon: Star, running: "Adding to watchlist…", done: "Added to watchlist" },
   retrieve: { icon: BookOpen, running: "Searching the knowledge base…", done: "Searched the knowledge base" },
   knowledge_search: { icon: BookOpen, running: "Searching the knowledge base…", done: "Searched the knowledge base" },
+  ui_agent: { icon: Bot, running: "Agent is working…", done: "Agent worked in the app" },
 }
 
 export function ToolChip({ tool }: { tool: ToolCall }) {
@@ -139,25 +142,32 @@ function AssistantMessage({
   onFeedback,
   onRetry,
   onNavigate,
+  onAgentRespond,
 }: {
   message: UiMessage
   compact?: boolean
   onFeedback: (id: string, rating: 1 | -1) => void
   onRetry: () => void
   onNavigate?: () => void
+  onAgentRespond?: (messageId: string, decision: "approve" | "reject") => void
 }) {
   const [copied, setCopied] = useState(false)
   const streaming = message.status === "streaming"
   const persisted = !message.id.startsWith("local-")
+  // An agent answer shows its run in the activity panel, not as a tool chip.
+  const tools = message.agent ? message.tool_calls.filter((t) => t.name !== "ui_agent") : message.tool_calls
   return (
     <div className="group flex gap-3">
       <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-saffron text-primary-foreground shadow-sm">
         <Sparkles className="size-3.5" />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
-        {message.tool_calls.length > 0 && (
+        {message.agent && (
+          <AgentActivity run={message.agent} onRespond={onAgentRespond ? (d) => onAgentRespond(message.id, d) : undefined} />
+        )}
+        {tools.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {message.tool_calls.map((t, i) => (
+            {tools.map((t, i) => (
               <ToolChip key={`${t.name}${i}`} tool={t} />
             ))}
           </div>
@@ -166,7 +176,7 @@ function AssistantMessage({
           <div className={cn(streaming && "[&>div>*:last-child]:after:ml-0.5 [&>div>*:last-child]:after:animate-pulse [&>div>*:last-child]:after:content-['▍']")}>
             <ChatMarkdown content={message.content} />
           </div>
-        ) : streaming ? (
+        ) : streaming && !message.agent ? (
           <Thinking />
         ) : null}
         {message.status === "stopped" && <p className="text-xs text-muted-foreground">Stopped.</p>}
@@ -256,22 +266,26 @@ export function MessageList({
   onFeedback,
   onRetry,
   onNavigate,
+  onAgentRespond,
 }: {
   messages: UiMessage[]
   compact?: boolean
   onFeedback: (id: string, rating: 1 | -1) => void
   onRetry: () => void
   onNavigate?: () => void
+  /** Approve or reject what a waiting agent run asked for. */
+  onAgentRespond?: (messageId: string, decision: "approve" | "reject") => void
 }) {
   const { user } = useAuth()
   const end = useRef<HTMLDivElement>(null)
   const last = messages[messages.length - 1]
   const lastLength = last?.content.length ?? 0
   const lastTools = last?.tool_calls.length ?? 0
+  const lastAgent = last?.agent ? `${last.agent.phase}${last.agent.tools.length}.${last.agent.logs.length}.${last.agent.plan?.steps.length ?? 0}` : ""
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: messages.length && lastLength < 40 ? "smooth" : "auto" })
-  }, [messages.length, lastLength, lastTools])
+  }, [messages.length, lastLength, lastTools, lastAgent])
 
   return (
     <div className={cn("space-y-6", compact && "space-y-5")} role="log" aria-live="polite" aria-relevant="additions">
@@ -284,7 +298,15 @@ export function MessageList({
             {!compact && <UserAvatar name={user?.full_name} documentId={user?.avatar_document_id} className="size-7" />}
           </div>
         ) : (
-          <AssistantMessage key={m.id} message={m} compact={compact} onFeedback={onFeedback} onRetry={onRetry} onNavigate={onNavigate} />
+          <AssistantMessage
+            key={m.id}
+            message={m}
+            compact={compact}
+            onFeedback={onFeedback}
+            onRetry={onRetry}
+            onNavigate={onNavigate}
+            onAgentRespond={onAgentRespond}
+          />
         ),
       )}
       <div ref={end} />

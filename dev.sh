@@ -18,15 +18,18 @@ curl -s -o /dev/null http://127.0.0.1:11434/api/tags && ok "Ollama is running" |
 ok "JWT keys present"
 [[ -d backend/.venv ]] || (cd backend && uv sync --all-packages)
 [[ -d frontend/node_modules ]] || (cd frontend && npm ci)
+# Playwright MCP for the UI agent (drives your own Chrome tab through the Playwright Extension).
+[[ -d tools/playwright-mcp/node_modules ]] || (cd tools/playwright-mcp && npm ci --no-audit --no-fund)
 
-for port in 9000 9001 9002 9003 9004 9005 9006 5173; do
+for port in 9000 9001 9002 9003 9004 9005 9006 5173 8931; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then fail "Port $port is already in use"; fi
 done
-ok "Ports 9000–9006 and 5173 are free"
+ok "Ports 9000–9006, 5173 and 8931 are free"
 
 createdb tenderhub 2>/dev/null || true
 "$ROOT/scripts/migrate.sh"
 
 echo
 echo "Starting TenderHub → http://localhost:5173  (API gateway http://localhost:9000)"
+echo "UI agent browser: Playwright MCP on :8931 (install the Playwright Extension in Chrome: see docs/UI_AGENT_PLAYWRIGHT.md)"
 exec backend/.venv/bin/honcho -f "$ROOT/Procfile" -d "$ROOT" start

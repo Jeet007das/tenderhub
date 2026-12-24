@@ -37,6 +37,7 @@ class FakeChat:
         temperature: float = 0.2,
         max_tokens: int = 1200,
         supports_system: bool = True,
+        reasoning_summary: bool = False,  # not offered by this provider
     ) -> AsyncIterator[StreamEvent]:
         last_user = next((m for m in reversed(messages) if m.role == "user"), Message("user", ""))
         index = messages.index(last_user) if last_user in messages else 0
@@ -45,6 +46,18 @@ class FakeChat:
         if "search_tenders" in names and not used_tools and "find" in last_user.content.lower():
             yield TextDelta("Let me search. ")
             yield ToolCallsReady([ToolCall("call_1", "search_tenders", {"query": "road", "limit": 3})])
+            yield Finished(20, 5, "tool_use")
+            return
+        if "render_chart" in names and not used_tools and "chart" in last_user.content.lower():
+            spec = {
+                "kind": "chart",
+                "type": "bar",
+                "title": "Tenders by state",
+                "x": {"key": "state", "label": "State"},
+                "series": [{"key": "count", "label": "Tenders", "unit": "count"}],
+                "rows": [{"state": "Maharashtra", "count": 120}, {"state": "Karnataka", "count": 80}],
+            }
+            yield ToolCallsReady([ToolCall("call_chart", "render_chart", spec)])
             yield Finished(20, 5, "tool_use")
             return
         if "running summary" in system:

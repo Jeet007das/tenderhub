@@ -14,7 +14,18 @@ from tenderhub_common.reference import DOMAIN_BY_KEY, STATE_BY_CODE
 from tenderhub_common.security import CurrentUser, Principal, client_ip, require_permissions
 
 from .. import crypto
-from ..logic import all_features, bus, effective_features, get_user, me_out, member_counts, now, org_out, revoke_family
+from ..logic import (
+    all_features,
+    bus,
+    effective_features,
+    get_user,
+    me_out,
+    member_counts,
+    now,
+    org_out,
+    revoke_family,
+    session_ended,
+)
 from ..models import MenuItem, Organization, RefreshToken, User
 from ..schemas import (
     ChangePasswordIn,
@@ -169,6 +180,7 @@ async def revoke_session(
         raise not_found("Session")
     await revoke_family(session, session_id)
     await session.commit()
+    await session_ended(request, principal.user_id, session_id, "revoked")
     await record_audit(
         bus(request),
         principal=principal,

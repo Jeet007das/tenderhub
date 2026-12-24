@@ -12,11 +12,13 @@ from typing import Any
 import mcp_types as types
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from tenderhub_common import ui_resources
 from tenderhub_common.audit import record_audit
 from tenderhub_common.errors import AppError
 from tenderhub_common.events import EventBus
 from tenderhub_common.features import FeatureGate
 from tenderhub_common.http import ServiceClient
+from tenderhub_common.ui_resources import UI_MIME, UI_SCHEME
 
 from .auth import McpCaller
 from .builtin import BUILTIN_TOOLS, BuiltinTool
@@ -41,7 +43,13 @@ class ToolEntry:
     builtin: BuiltinTool | None = None
     custom: dict[str, Any] | None = None
 
+    @property
+    def ui_uri(self) -> str | None:
+        """The UI resource its results carry (MCP Apps' _meta.ui.resourceUri), when it has one."""
+        return f"{UI_SCHEME}chart/{self.name}" if self.builtin is not None and self.builtin.ui is not None else None
+
     def to_mcp(self) -> types.Tool:
+        meta = {"ui": {"resourceUri": self.ui_uri}} if self.ui_uri else None
         return types.Tool(
             name=self.name,
             title=self.title,
@@ -54,6 +62,7 @@ class ToolEntry:
                 idempotent_hint=self.read_only,
                 open_world_hint=False,
             ),
+            _meta=meta,
         )
 
 
@@ -156,6 +165,19 @@ class ToolRegistry:
             path, query = build_request(entry.custom["path_template"], entry.custom["query_params"], args)
             return await self.clients[entry.custom["service"]].get(path, bearer=caller.bearer, params=query)
 
+    def ui_resource(self, entry: ToolEntry, arguments: Any, result: Any) -> dict[str, Any] | None:
+        """The tool's chart of this result, validated; None when it has none or the data can't be drawn."""
+        if entry.builtin is None or entry.builtin.ui is None or not isinstance(arguments, dict):
+            return None
+        try:
+            raw = entry.builtin.ui(arguments, result)
+            if raw is None:
+                return None
+            return ui_resources.resource(ui_resources.normalize_spec(raw), slug=entry.name)
+        except ui_resources.SpecError as exc:
+            log.warning("tool %s: no chart (%s)", entry.name, exc)
+            return None
+
     def render(self, result: Any) -> str:
         text = json.dumps(result, ensure_ascii=False, default=str, separators=(",", ":"))
         if len(text) > self.max_result_chars:
@@ -171,7 +193,18 @@ class ToolRegistry:
                 raise AppError(404, "not_found", f"Unknown tool '{name}'.")
             result = await self.execute(entry, caller, arguments)
             ok = True
-            return types.CallToolResult(content=[types.TextContent(type="text", text=self.render(result))])
+            content: list[types.ContentBlock] = [types.TextContent(type="text", text=self.render(result))]
+            ui = self.ui_resource(entry, arguments, result)
+            if ui is not None:
+                content.append(
+                    types.EmbeddedResource(
+                        type="resource",
+                        resource=types.TextResourceContents(
+                            uri=ui["uri"], mime_type=UI_MIME, text=json.dumps(ui, ensure_ascii=False)
+                        ),
+                    )
+                )
+            return types.CallToolResult(content=content, structured_content=ui["spec"] if ui else None)
         except SchemaError as exc:
             return _error(f"Invalid arguments: {exc}")
         except AppError as exc:

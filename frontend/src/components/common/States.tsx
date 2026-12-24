@@ -12,15 +12,21 @@ export function EmptyState({
   description,
   action,
   className,
+  problem,
 }: {
   icon?: ReactNode
   title: string
   description?: ReactNode
   action?: ReactNode
   className?: string
+  /** Marks a whole-page problem for the UI agent ("no_access", "feature_off"). */
+  problem?: string
 }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-14 text-center", className)}>
+    <div
+      data-agent-problem={problem}
+      className={cn("flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-14 text-center", className)}
+    >
       <div className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-6">
         {icon ?? <Inbox />}
       </div>
@@ -38,7 +44,11 @@ export function ErrorState({ error, onRetry, className }: { error: unknown; onRe
   if (err?.code === "feature_disabled") return <FeatureOff className={className} />
   if (err?.status === 403) return <NoAccess className={className} />
   return (
-    <div className={cn("flex flex-col items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-10 text-center", className)}>
+    <div
+      role="alert"
+      data-agent-problem="error"
+      className={cn("flex flex-col items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-10 text-center", className)}
+    >
       <AlertTriangle className="size-7 text-destructive" />
       <div>
         <p className="font-semibold">Something went wrong</p>
@@ -58,6 +68,7 @@ export function NoAccess({ className }: { className?: string }) {
   return (
     <EmptyState
       className={className}
+      problem="no_access"
       icon={<Lock />}
       title="You don't have access to this"
       description="Ask an administrator to grant your role the permission you need."
@@ -69,6 +80,7 @@ export function FeatureOff({ className }: { className?: string }) {
   return (
     <EmptyState
       className={className}
+      problem="feature_off"
       icon={<PowerOff />}
       title="This feature is turned off"
       description="An administrator has disabled it for your organisation or role."

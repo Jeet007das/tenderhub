@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { Download, Globe, Monitor, ScrollText, Search, User, X } from "lucide-react"
+import { Bot, Download, Globe, Monitor, ScrollText, Search, User, X } from "lucide-react"
 
 import { toCsv, downloadText } from "@/components/admin/csv"
 import { adminKeys, useDebounced } from "@/components/admin/hooks"
@@ -21,6 +21,16 @@ import type { AuditEntry, Page } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 25
+
+/** The change was made by the UI agent acting for the actor (X-Agent-Run on the request). */
+function ViaAgent({ entry }: { entry: AuditEntry }) {
+  if (entry.via !== "ui_agent") return null
+  return (
+    <Badge variant="outline" className="gap-1 border-primary/25 bg-primary/5 text-[10px] text-primary" title={entry.agent_run_id ?? undefined}>
+      <Bot className="size-3" /> via UI agent{entry.agent_run_id ? ` · run ${entry.agent_run_id.slice(0, 8)}` : ""}
+    </Badge>
+  )
+}
 
 const startOfDay = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 const endOfDay = (d: string) => (d ? new Date(`${d}T23:59:59.999`).toISOString() : undefined)
@@ -65,6 +75,8 @@ export default function AuditPage() {
       { header: "Entity id", value: (r) => r.entity_id },
       { header: "Summary", value: (r) => r.summary },
       { header: "IP", value: (r) => r.ip },
+      { header: "Via", value: (r) => r.via ?? "" },
+      { header: "Agent run", value: (r) => r.agent_run_id ?? "" },
     ])
     downloadText(`audit-page-${page}-${new Date().toISOString().slice(0, 10)}.csv`, csv)
   }
@@ -84,7 +96,12 @@ export default function AuditPage() {
     {
       key: "actor",
       header: "Actor",
-      cell: (r) => <span className={cn("text-sm", !r.actor_email && "text-muted-foreground italic")}>{r.actor_email ?? "system"}</span>,
+      cell: (r) => (
+        <div className="flex flex-col items-start gap-1">
+          <span className={cn("text-sm", !r.actor_email && "text-muted-foreground italic")}>{r.actor_email ?? "system"}</span>
+          <ViaAgent entry={r} />
+        </div>
+      ),
     },
     {
       key: "action",
@@ -202,6 +219,7 @@ export default function AuditPage() {
                     <div className="min-w-0">
                       <dt className="text-xs text-muted-foreground">Actor</dt>
                       <dd className="truncate">{open.actor_email ?? "system"}</dd>
+                      <ViaAgent entry={open} />
                     </div>
                   </div>
                   <div className="flex items-start gap-2">

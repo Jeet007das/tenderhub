@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { PowerOff, Search, ToggleRight, Users } from "lucide-react"
 import { toast } from "sonner"
 
+import { useAgentAction } from "@/agent/registry"
 import { adminKeys, useAssignableRoles, useFeatures } from "@/components/admin/hooks"
 import { RolePicker } from "@/components/admin/RolePicker"
 import { PageHeader } from "@/components/common/PageHeader"
@@ -72,6 +73,15 @@ export default function FeaturesPage() {
     },
   })
 
+  // The UI agent switches a feature with the same request (the chat asked the user to approve it first).
+  useAgentAction("feature.toggle", async ({ key, enabled }) => {
+    const f = list.find((x) => x.key === key)
+    if (!f) return { ok: false, message: `No feature "${String(key)}". Features: ${list.map((x) => x.key).join(", ")}` }
+    if (typeof enabled !== "boolean") return { ok: false, message: "Say whether to enable it (true) or disable it (false)." }
+    if (f.enabled !== enabled) await patch.mutateAsync({ key: f.key, body: { enabled } })
+    return { ok: true, detail: { key: f.key, enabled } }
+  })
+
   const onToggle = (f: Feature, on: boolean) => {
     if (on) patch.mutate({ key: f.key, body: { enabled: true } })
     else setConfirm(f)
@@ -124,7 +134,13 @@ export default function FeaturesPage() {
                           <p className="font-semibold">{f.name}</p>
                           <p className="font-mono text-[11px] text-muted-foreground">{f.key}</p>
                         </div>
-                        <Switch aria-label={`${f.enabled ? "Disable" : "Enable"} ${f.name}`} checked={f.enabled} onCheckedChange={(v) => onToggle(f, v)} />
+                        <Switch
+                          aria-label={`${f.enabled ? "Disable" : "Enable"} ${f.name}`}
+                          checked={f.enabled}
+                          onCheckedChange={(v) => onToggle(f, v)}
+                          data-agent-action="feature.toggle"
+                          data-agent-key={f.key}
+                        />
                       </div>
                       <p className="flex-1 text-sm text-muted-foreground">{f.description}</p>
                       <div className="space-y-1.5">

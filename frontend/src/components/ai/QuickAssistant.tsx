@@ -1,12 +1,16 @@
 // Floating "Ask AI" launcher (bottom-right) that opens a compact chat window in the same corner.
 // Hidden without ai.chat or the ai_chat feature, and on the full assistant page.
 // On a tender page, new chats carry that tender as context. ⌘J / Ctrl+J toggles it.
+// The UI agent's chat follows it: a run started on the assistant page continues here once it moves the page.
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Brain, Maximize2, Sparkles, SquarePen, X } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { Link, useLocation, useNavigate } from "react-router"
 
+import { useActiveRun } from "@/agent/store"
+import { useAgentMode } from "@/agent/useAgentMode"
+import { AgentToggle } from "@/components/agent/AgentToggle"
 import { ChatPanel } from "@/components/chat/ChatPanel"
 import { MemoryDialog } from "@/components/chat/MemoryDialog"
 import { chatKeys } from "@/components/chat/useChat"
@@ -44,8 +48,35 @@ export function QuickAssistant() {
   const tenderId = TENDER_PATH.exec(location.pathname)?.[1] ?? null
   const raised = RAISED.some((r) => r.test(location.pathname))
 
-  // A chat started on another tender's page doesn't follow you to this one.
-  const sessionId = stored && (stored.tenderId === null || stored.tenderId === tenderId) ? stored.sessionId : null
+  const agentMode = useAgentMode()
+  const runChat = useActiveRun()?.chatId ?? null
+
+  // A chat started on another tender's page doesn't follow you to this one (the agent's chat does).
+  const sessionId =
+    stored && (stored.tenderId === null || stored.tenderId === tenderId || stored.sessionId === runChat) ? stored.sessionId : null
+
+  const remember = (value: { sessionId: string; tenderId: string | null } | null) => setStored(value)
+
+  // The agent moved the page away from the assistant page (or works in a chat this window isn't showing):
+  // open its chat here so its progress stays in view. Once per run chat, so closing the window keeps it closed.
+  const [adopted, setAdopted] = useState<string | null>(null)
+  const handoff = enabled && !onAssistantPage ? runChat : null
+  if (handoff && handoff !== adopted) {
+    setAdopted(handoff)
+    if (stored?.sessionId !== handoff) {
+      setStored({ sessionId: handoff, tenderId: null })
+      setOpen(true)
+    }
+  }
+
+  useEffect(() => {
+    try {
+      if (stored) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
+      else sessionStorage.removeItem(STORAGE_KEY)
+    } catch {
+      /* storage unavailable: keep it in memory */
+    }
+  }, [stored])
 
   useEffect(() => {
     if (!enabled || onAssistantPage) return
@@ -61,16 +92,6 @@ export function QuickAssistant() {
 
   if (!enabled || onAssistantPage) return null
 
-  const remember = (value: { sessionId: string; tenderId: string | null } | null) => {
-    setStored(value)
-    try {
-      if (value) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value))
-      else sessionStorage.removeItem(STORAGE_KEY)
-    } catch {
-      /* storage unavailable: keep it in memory */
-    }
-  }
-
   return (
     <>
       <Tooltip>
@@ -78,6 +99,7 @@ export function QuickAssistant() {
           <button
             type="button"
             onClick={() => setOpen(true)}
+            data-agent-overlay
             aria-label="Ask the AI assistant"
             aria-haspopup="dialog"
             className={cn(
@@ -102,6 +124,7 @@ export function QuickAssistant() {
         <DialogPrimitive.Portal>
           <DialogPrimitive.Content
             ref={windowRef}
+            data-agent-overlay
             onInteractOutside={(e) => e.preventDefault()}
             onOpenAutoFocus={(e) => {
               e.preventDefault()
@@ -123,6 +146,7 @@ export function QuickAssistant() {
                   {tenderId ? "Answers about the tender you're viewing" : "Search tenders, rules and your bids"}
                 </DialogPrimitive.Description>
               </div>
+              <AgentToggle mode={agentMode} />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={() => remember(null)} disabled={!sessionId}>
@@ -167,7 +191,8 @@ export function QuickAssistant() {
               sessionId={sessionId}
               tenderId={sessionId ? undefined : tenderId}
               onSessionCreated={(s: ChatSession) => {
-                remember({ sessionId: s.id, tenderId })
+                // An agent chat isn't tied to the tender page it started on: the agent moves between pages.
+                remember({ sessionId: s.id, tenderId: agentMode.active ? null : tenderId })
                 qc.setQueryData<ChatSession[]>(chatKeys.sessions, (prev) => (prev ? [s, ...prev.filter((x) => x.id !== s.id)] : prev))
               }}
               onNavigate={() => setOpen(false)}

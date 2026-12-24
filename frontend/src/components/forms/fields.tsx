@@ -81,6 +81,8 @@ export function TextField<T extends FieldValues>({
               id={id}
               {...field}
               name={name}
+              data-agent-field={name}
+              data-agent-control="text"
               value={field.value ?? ""}
               type={type}
               placeholder={placeholder}
@@ -135,6 +137,8 @@ export function NumberField<T extends FieldValues>({
             <Input
               id={id}
               name={name}
+              data-agent-field={name}
+              data-agent-control="text"
               ref={field.ref}
               onBlur={field.onBlur}
               type="number"
@@ -189,6 +193,8 @@ export function TextareaField<T extends FieldValues>({
             id={id}
             {...field}
             name={name}
+            data-agent-field={name}
+            data-agent-control="text"
             value={field.value ?? ""}
             rows={rows}
             placeholder={placeholder}
@@ -227,12 +233,20 @@ export function SelectField<T extends FieldValues>({
             {label}
           </Label>
           <Select name={name} value={field.value ?? ""} onValueChange={field.onChange} disabled={disabled}>
-            <SelectTrigger id={id} ref={field.ref} onBlur={field.onBlur} aria-invalid={fieldState.invalid} className="w-full">
+            <SelectTrigger
+              id={id}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              aria-invalid={fieldState.invalid}
+              data-agent-field={name}
+              data-agent-control="select"
+              className="w-full"
+            >
               <SelectValue placeholder={placeholder} />
             </SelectTrigger>
             <SelectContent>
               {options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
+                <SelectItem key={o.value} value={o.value} data-agent-option={o.value}>
                   {o.label}
                 </SelectItem>
               ))}
@@ -285,6 +299,8 @@ export function ComboboxField<T extends FieldValues>({
                   aria-invalid={fieldState.invalid}
                   disabled={disabled}
                   name={name}
+                  data-agent-field={name}
+                  data-agent-control="combobox"
                   className="h-9 w-full justify-between font-normal"
                 >
                   <span className={cn("truncate", !selected && "text-muted-foreground")}>
@@ -303,6 +319,7 @@ export function ComboboxField<T extends FieldValues>({
                         <CommandItem
                           key={o.value}
                           value={`${o.label} ${o.value}`}
+                          data-agent-option={o.value}
                           onSelect={() => {
                             field.onChange(o.value === field.value ? null : o.value)
                             setOpen(false)
@@ -368,6 +385,8 @@ export function MultiComboboxField<T extends FieldValues>({
                   aria-invalid={fieldState.invalid}
                   disabled={disabled}
                   name={name}
+                  data-agent-field={name}
+                  data-agent-control="multi"
                   className="h-auto min-h-9 w-full justify-between py-1.5 font-normal"
                 >
                   <span className="flex flex-wrap gap-1">
@@ -399,7 +418,7 @@ export function MultiComboboxField<T extends FieldValues>({
                     <CommandEmpty>No match.</CommandEmpty>
                     <CommandGroup>
                       {options.map((o) => (
-                        <CommandItem key={o.value} value={`${o.label} ${o.value}`} onSelect={() => toggle(o.value)}>
+                        <CommandItem key={o.value} value={`${o.label} ${o.value}`} data-agent-option={o.value} onSelect={() => toggle(o.value)}>
                           <Check className={cn(values.includes(o.value) ? "opacity-100" : "opacity-0")} />
                           {o.label}
                         </CommandItem>
@@ -450,6 +469,8 @@ export function DateTimeField<T extends FieldValues>({
           <Input
             id={id}
             name={name}
+            data-agent-field={name}
+            data-agent-control={dateOnly ? "date" : "datetime"}
             ref={field.ref}
             onBlur={field.onBlur}
             type={dateOnly ? "date" : "datetime-local"}
@@ -489,6 +510,8 @@ export function SwitchField<T extends FieldValues>({
           <Switch
             id={id}
             name={name}
+            data-agent-field={name}
+            data-agent-control="switch"
             ref={field.ref}
             checked={Boolean(field.value)}
             onCheckedChange={field.onChange}
@@ -518,6 +541,8 @@ export function CheckboxField<T extends FieldValues>({
           <Checkbox
             id={id}
             name={name}
+            data-agent-field={name}
+            data-agent-control="checkbox"
             ref={field.ref}
             checked={Boolean(field.value)}
             onCheckedChange={(v) => field.onChange(v === true)}

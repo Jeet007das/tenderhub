@@ -87,11 +87,15 @@ def is_public(method: str, path: str, query: dict[str, str]) -> bool:
     return method == "GET" and bool(_SIGNED_CONTENT.match(path)) and "exp" in query and "sig" in query
 
 
-def rate_bucket(method: str, path: str, settings_limits: tuple[int, int, int]) -> tuple[str, int, bool]:
+def rate_bucket(
+    method: str, path: str, settings_limits: tuple[int, int, int], agent_limit: int = 40
+) -> tuple[str, int, bool]:
     """(bucket, limit, per_ip). Auth endpoints are per IP; the rest per user (or IP if anonymous)."""
     auth_limit, ai_limit, default_limit = settings_limits
     if method == "POST" and path in AUTH_LIMITED:
         return "auth", auth_limit, True
+    if method == "POST" and path.startswith("/api/ai/agent/"):
+        return "agent", agent_limit, False
     if method == "POST" and path.startswith("/api/ai/chat/"):
         return "ai", ai_limit, False
     return "default", default_limit, False

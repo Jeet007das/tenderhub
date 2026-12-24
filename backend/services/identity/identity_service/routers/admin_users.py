@@ -29,6 +29,7 @@ from ..logic import (
     require_user,
     revoke_user_sessions,
     roles_by_keys,
+    session_ended,
 )
 from ..models import EmailToken, Invitation, Organization, Role, User, user_roles
 from ..schemas import (
@@ -172,6 +173,7 @@ async def patch_user(
     actor.check_manages(target)
     before = audit_user_snapshot(target)
     changes = body.model_dump(exclude_unset=True)
+    ended = False
 
     if "role_keys" in changes and body.role_keys is not None:
         roles = await roles_by_keys(session, body.role_keys)
@@ -184,6 +186,7 @@ async def patch_user(
             await guard_last_super_admin(session, target, losing_super=True)
             target.status = "suspended"
             await revoke_user_sessions(session, target.id)
+            ended = True
         else:
             if target.password_hash is None:
                 raise conflict("This user hasn't accepted their invitation yet.", "invitation_pending")
@@ -196,6 +199,8 @@ async def patch_user(
     if body.full_name is not None:
         target.full_name = body.full_name
     await session.commit()
+    if ended:
+        await session_ended(request, target.id, None, "suspended")
     target = await _reload(session, target.id)
     await record_audit(
         bus(request),
@@ -361,6 +366,7 @@ async def revoke_admin(
     target.roles = remaining
     await revoke_user_sessions(session, target.id)
     await session.commit()
+    await session_ended(request, target.id, None, "admin_revoked")
     target = await _reload(session, target.id)
     await record_audit(
         bus(request),

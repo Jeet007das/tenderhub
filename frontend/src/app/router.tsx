@@ -1,6 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react"
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 
+import { registerRouteTree, type GuardSpec } from "@/agent/catalog"
 import { Guard } from "@/components/common/Guard"
 import { AppShell } from "@/components/layout/AppShell"
 import RouteError from "@/pages/errors/RouteError"
@@ -50,20 +51,16 @@ const Pages = {
   Tools: p(() => import("@/pages/admin/ToolsPage")),
   AiSettings: p(() => import("@/pages/admin/AiSettingsPage")),
   Audit: p(() => import("@/pages/admin/AuditPage")),
+  AgentSessions: p(() => import("@/pages/admin/AgentSessionsPage")),
   System: p(() => import("@/pages/admin/SystemPage")),
   NotFound: p(() => import("@/pages/errors/NotFoundPage")),
-}
-
-interface GuardSpec {
-  perm?: string | string[]
-  any?: boolean
-  feature?: string
 }
 
 function route(path: string, Component: Page, crumb: string, guard: GuardSpec = {}): RouteObject {
   return {
     path,
-    handle: { crumb },
+    // The guard is also read by the UI agent's catalog, to list only pages this user may open.
+    handle: { crumb, guard },
     element: (
       <Guard {...guard}>
         <Component />
@@ -91,7 +88,7 @@ export const routes: RouteObject[] = [
         path: "tenders",
         handle: { crumb: "Explore tenders" },
         children: [
-          { index: true, element: <Guard perm="tender.view"><Pages.Explore /></Guard> },
+          { index: true, handle: { guard: { perm: "tender.view" } }, element: <Guard perm="tender.view"><Pages.Explore /></Guard> },
           route(":id", Pages.TenderDetail, "Tender", { perm: "tender.view" }),
         ],
       },
@@ -99,7 +96,11 @@ export const routes: RouteObject[] = [
         path: "states",
         handle: { crumb: "Statewise" },
         children: [
-          { index: true, element: <Guard perm="tender.view" feature="statewise"><Pages.States /></Guard> },
+          {
+            index: true,
+            handle: { guard: { perm: "tender.view", feature: "statewise" } },
+            element: <Guard perm="tender.view" feature="statewise"><Pages.States /></Guard>,
+          },
           route(":code", Pages.StateDetail, "State", { perm: "tender.view", feature: "statewise" }),
         ],
       },
@@ -113,7 +114,7 @@ export const routes: RouteObject[] = [
         path: "manage/tenders",
         handle: { crumb: "My tenders" },
         children: [
-          { index: true, element: <Guard perm="tender.create"><Pages.ManageTenders /></Guard> },
+          { index: true, handle: { guard: { perm: "tender.create" } }, element: <Guard perm="tender.create"><Pages.ManageTenders /></Guard> },
           route("new", Pages.TenderWizard, "New tender", { perm: "tender.create" }),
           route(":id/edit", Pages.TenderWizard, "Edit tender", { perm: "tender.create" }),
         ],
@@ -123,7 +124,11 @@ export const routes: RouteObject[] = [
         path: "bids",
         handle: { crumb: "My bids" },
         children: [
-          { index: true, element: <Guard perm="bid.view_own" feature="bidding"><Pages.MyBids /></Guard> },
+          {
+            index: true,
+            handle: { guard: { perm: "bid.view_own", feature: "bidding" } },
+            element: <Guard perm="bid.view_own" feature="bidding"><Pages.MyBids /></Guard>,
+          },
           route(":id", Pages.Bid, "Bid", { perm: "bid.view_own", feature: "bidding" }),
         ],
       },
@@ -133,6 +138,7 @@ export const routes: RouteObject[] = [
         children: [
           {
             index: true,
+            handle: { guard: { perm: ["bid.evaluate", "bid.award"], any: true, feature: "evaluation" } },
             element: (
               <Guard perm={["bid.evaluate", "bid.award"]} any feature="evaluation">
                 <Pages.EvaluationQueue />
@@ -165,6 +171,7 @@ export const routes: RouteObject[] = [
           route("tools", Pages.Tools, "MCP tools", { perm: "tools.manage", feature: "tool_builder" }),
           route("ai", Pages.AiSettings, "AI settings", { perm: "ai.settings" }),
           route("audit", Pages.Audit, "Audit log", { perm: "admin.audit.view" }),
+          route("agent", Pages.AgentSessions, "Agent sessions", { perm: "ai.ui_agent", feature: "ui_agent" }),
           route("system", Pages.System, "System health", { perm: "admin.system.view" }),
         ],
       },
@@ -172,5 +179,7 @@ export const routes: RouteObject[] = [
     ],
   },
 ]
+
+registerRouteTree(routes)
 
 export const router = createBrowserRouter(routes)

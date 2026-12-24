@@ -48,6 +48,7 @@ def _message_out(m: ChatMessage) -> MessageOut:
         content=m.content,
         citations=m.citations or [],
         tool_calls=m.tool_calls or [],
+        ui=m.ui or [],
         model_key=m.model_key,
         status=m.status,
         created_at=m.created_at,
@@ -174,6 +175,7 @@ async def send_message(
         streamed: list[str] = []
         final: dict[str, Any] = {}
         tools: list[dict[str, Any]] = []
+        shown: list[dict[str, Any]] = []
         error: dict[str, str] | None = None
         completed = False  # stays False when the stream is cut off (client gone, server shutting down)
         try:
@@ -187,6 +189,8 @@ async def send_message(
                     streamed.append(data["text"])
                 elif name == "tool" and data.get("status") != "started":
                     tools.append(data)
+                elif name == "ui":
+                    shown.append(data["item"])
                 yield {"event": name, "data": json.dumps(data)}
         except LLMError as exc:
             error = {"code": "llm_unavailable", "message": str(exc)}
@@ -207,6 +211,7 @@ async def send_message(
                             content=final.get("answer") or "".join(streamed).strip(),
                             citations=final.get("citations") or [],
                             tool_calls=final.get("tool_log") or tools,
+                            ui=final.get("ui") or shown,
                             model_key=answered["model_key"],
                             status="error" if error else ("ok" if completed else "interrupted"),
                             input_tokens=int(usage.get("input_tokens", 0)),

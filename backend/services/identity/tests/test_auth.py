@@ -1,4 +1,9 @@
+from datetime import timedelta
+
 from identity_service.config import get_settings
+from identity_service.crypto import token_hash
+from identity_service.models import RefreshToken
+from sqlalchemy import update
 from tenderhub_common.demo import DEMO_PASSWORD
 
 from .conftest import STRONG, last_event, login, refresh_cookie, register_verified, token_from, unique_email
@@ -87,6 +92,32 @@ async def test_refresh_rotation_reuse_and_logout(client, redis):
     r = await client.post("/auth/refresh", headers={"Cookie": f"th_refresh={fresh['cookie']}"})
     assert r.status_code == 401
     assert (await client.post("/auth/refresh")).json()["error"]["code"] == "unauthorized"
+
+
+async def test_a_session_unused_for_an_hour_signs_out(client, redis):
+    session = await register_verified(client, redis, unique_email("idle"))
+    assert session["idle_timeout_seconds"] == 60 * 60
+    cookie = session["cookie"]
+    # Renewed within the hour: still signed in.
+    r = await client.post("/auth/refresh", headers={"Cookie": f"th_refresh={cookie}"})
+    assert r.status_code == 200 and r.json()["idle_timeout_seconds"] == 3600
+    cookie = refresh_cookie(r)
+    # Nobody renewed it for 61 minutes (a closed tab, a sleeping laptop): the session ends.
+    async with client._transport.app.state.db.sessionmaker() as db:  # type: ignore[attr-defined]
+        await db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.token_hash == token_hash(cookie))
+            .values(created_at=RefreshToken.created_at - timedelta(minutes=61))
+        )
+        await db.commit()
+    r = await client.post("/auth/refresh", headers={"Cookie": f"th_refresh={cookie}"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "session_idle"
+    assert "Max-Age=0" in r.headers["set-cookie"]
+    event = await last_event(redis, "auth.session_ended")
+    assert event["reason"] == "idle"
+    # The whole session is over, not just that token.
+    r = await client.post("/auth/refresh", headers={"Cookie": f"th_refresh={cookie}"})
+    assert r.status_code == 401
 
 
 async def test_cookie_attributes(client):

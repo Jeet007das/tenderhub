@@ -34,6 +34,8 @@ class BuiltinTool:
     feature: str | None
     read_only: bool
     run: Runner
+    # A chart or table of the result, as a TenderHub UI resource spec (tenderhub_common.ui_resources); None = text only.
+    ui: Callable[[dict[str, Any], Any], dict[str, Any] | None] | None = None
 
 
 def _card(t: dict[str, Any]) -> dict[str, Any]:
@@ -180,6 +182,68 @@ async def _metrics(client: ServiceClient, caller: McpCaller, args: dict[str, Any
     return {"group_by": args["group_by"], "rows": rows}
 
 
+_STATUS_LABELS = {"under_evaluation": "Under evaluation"}
+
+
+def _metrics_ui(args: dict[str, Any], result: Any) -> dict[str, Any] | None:
+    """tender_metrics as a chart: states and domains as ranked bars, status as a donut, months as lines."""
+    rows = result.get("rows") if isinstance(result, dict) else None
+    if not rows:
+        return None
+    group = args.get("group_by")
+    if group in ("state", "domain"):
+        name = "state_name" if group == "state" else "domain_name"
+        top = sorted(rows, key=lambda r: -(r.get("count") or 0))[:15]
+        return {
+            "kind": "chart",
+            "type": "hbar",
+            "title": f"Tenders by {group}",
+            "subtitle": "Top 15 by number of tenders" if len(rows) > 15 else None,
+            "x": {"key": "name", "label": group.title()},
+            "series": [
+                {"key": "count", "label": "All tenders", "unit": "count"},
+                {"key": "active", "label": "Open now", "unit": "count"},
+            ],
+            "rows": [{"name": r.get(name), "count": r.get("count"), "active": r.get("active")} for r in top],
+            "link": "/analytics",
+            "source": "tender_metrics",
+        }
+    if group == "status":
+        return {
+            "kind": "chart",
+            "type": "donut",
+            "title": "Tenders by status",
+            "x": {"key": "status", "label": "Status"},
+            "series": [{"key": "count", "label": "Tenders", "unit": "count"}],
+            "rows": [
+                {
+                    "status": _STATUS_LABELS.get(r.get("status"), str(r.get("status")).replace("_", " ").capitalize()),
+                    "count": r.get("count"),
+                }
+                for r in rows
+            ],
+            "link": "/analytics",
+            "source": "tender_metrics",
+        }
+    if group == "month":
+        return {
+            "kind": "chart",
+            "type": "line",
+            "title": "Tenders published and awarded by month",
+            "x": {"key": "month", "label": "Month"},
+            "series": [
+                {"key": "published", "label": "Published", "unit": "count"},
+                {"key": "awarded", "label": "Awarded", "unit": "count"},
+            ],
+            "rows": [
+                {"month": r.get("month"), "published": r.get("published"), "awarded": r.get("awarded")} for r in rows
+            ],
+            "link": "/analytics",
+            "source": "tender_metrics",
+        }
+    return None
+
+
 async def _closing_soon(client: ServiceClient, caller: McpCaller, args: dict[str, Any]) -> Any:
     days = args.get("days", 7)
     return await _search(
@@ -282,6 +346,7 @@ BUILTIN_TOOLS: tuple[BuiltinTool, ...] = (
         None,
         True,
         _metrics,
+        _metrics_ui,
     ),
     BuiltinTool(
         "closing_soon",

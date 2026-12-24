@@ -60,6 +60,7 @@ class OllamaChat:
         temperature: float = 0.2,
         max_tokens: int = 1200,
         supports_system: bool = True,
+        reasoning_summary: bool = False,  # not offered by this provider
     ) -> AsyncIterator[StreamEvent]:
         payload: dict[str, Any] = {
             "model": model_id,

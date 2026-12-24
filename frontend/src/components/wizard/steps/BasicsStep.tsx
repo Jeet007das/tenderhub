@@ -1,7 +1,10 @@
+import { useId } from "react"
 import { FileText, Tags } from "lucide-react"
-import type { UseFormReturn } from "react-hook-form"
+import { useWatch, type UseFormReturn } from "react-hook-form"
 
 import { SelectField, TextareaField, TextField } from "@/components/forms/fields"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 
 import { useEnumOptions } from "../options"
@@ -14,6 +17,9 @@ const TAG_SUGGESTIONS = ["civil-works", "it-services", "amc", "supply", "smart-c
 export function BasicsStep({ form, disabled }: { form: UseFormReturn<TenderFormValues>; disabled?: boolean }) {
   const { control } = form
   const opts = useEnumOptions()
+  const refId = useId()
+  // Read-only: the server generates the reference number on the first save, and the form never sends it back.
+  const reference = useWatch({ control, name: "reference_no" })
   return (
     <div className="space-y-8">
       <Section title="What is being procured" icon={<FileText />} description="Bidders see the title and summary first.">
@@ -26,14 +32,11 @@ export function BasicsStep({ form, disabled }: { form: UseFormReturn<TenderFormV
           placeholder="e.g. Construction of 4-lane flyover at Ghodbunder Road junction"
         />
         <div className="grid gap-4 md:grid-cols-2">
-          <TextField
-            control={control}
-            name="reference_no"
-            label="Reference number"
-            disabled={disabled}
-            placeholder="Auto-generated if left blank"
-            description="Your department's NIT or file number."
-          />
+          <Field>
+            <FieldLabel htmlFor={refId}>Reference number</FieldLabel>
+            <Input id={refId} value={reference || "Generated when you first save"} readOnly aria-readonly className="bg-muted/50 text-muted-foreground" />
+            <FieldDescription>TenderHub assigns it; bidders quote it in their bids.</FieldDescription>
+          </Field>
           <SelectField
             control={control}
             name="procurement_category"
@@ -49,7 +52,7 @@ export function BasicsStep({ form, disabled }: { form: UseFormReturn<TenderFormV
             required
             disabled={disabled}
             options={opts.tenderTypes}
-            description="Sets the minimum bid period: 21 days for open or limited, 28 for global."
+            description="Sets the minimum bid period: 21 days for open or limited, 28 for global, 7 for the others."
           />
           <SelectField
             control={control}

@@ -11,6 +11,8 @@ class Settings(CommonSettings):
     cors_origins: list[str] = []
     rate_limit_auth_per_minute: int = 10
     rate_limit_ai_per_minute: int = 30
+    # UI agent calls (start, resume, cancel): a run is several calls, but a person never needs more than this.
+    rate_limit_agent_per_minute: int = 40
     rate_limit_default_per_minute: int = 600
     upstream_connect_timeout: float = 5.0
     upstream_read_timeout: float = 300.0  # chat streams can pause while tools run

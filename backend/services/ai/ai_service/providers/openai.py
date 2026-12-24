@@ -21,6 +21,7 @@ from .base import (
     Finished,
     Message,
     ProviderError,
+    ReasoningDelta,
     StreamEvent,
     TextDelta,
     ToolCall,
@@ -115,7 +116,10 @@ def _arguments(raw: Any) -> dict[str, Any]:
 
 
 class OpenAIChat:
+    """OpenAI's Responses API. Also serves Azure OpenAI (see AzureOpenAIChat), whose v1 API is the same."""
+
     name = "openai"
+    label = "OpenAI"
 
     def __init__(
         self,
@@ -129,8 +133,14 @@ class OpenAIChat:
         reasoning_token_reserve: int = 4000,
         retry_delay: float = 1.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        auth_header: str = "authorization",
+        base_models: dict[str, str] | None = None,
     ) -> None:
         self._api_key = api_key
+        # "authorization" sends `Bearer <key>`; "api-key" sends Azure's `api-key: <key>` header.
+        self._auth_header = auth_header
+        # Deployment name -> underlying model (Azure), so reasoning settings follow the real model.
+        self.base_models = base_models or {}
         self._base_url = base_url.rstrip("/")
         # `timeout` bounds each wait for the next streamed event; the first event must come sooner.
         self._timeout = httpx.Timeout(timeout, connect=10.0)
@@ -148,12 +158,10 @@ class OpenAIChat:
         if self._client is None:
             key = self._api_key()
             if not key:
-                raise ProviderError("OpenAI is not configured (OPENAI_API_KEY is empty).", "auth", "missing_api_key")
+                raise ProviderError(f"{self.label} is not configured (no API key).", "auth", "missing_api_key")
+            headers = {"api-key": key} if self._auth_header == "api-key" else {"Authorization": f"Bearer {key}"}
             self._client = httpx.AsyncClient(
-                base_url=self._base_url,
-                timeout=self._timeout,
-                transport=self._transport,
-                headers={"Authorization": f"Bearer {key}"},
+                base_url=self._base_url, timeout=self._timeout, transport=self._transport, headers=headers
             )
         return self._client
 
@@ -164,7 +172,10 @@ class OpenAIChat:
             self._retired.append(client)  # closed in aclose(); a stream may still be using it
 
     def effort(self, model_id: str) -> str:
-        return self.efforts.get(model_id, self.reasoning_effort)
+        return self.efforts.get(model_id, self.efforts.get(self.base_model(model_id), self.reasoning_effort))
+
+    def base_model(self, model_id: str) -> str:
+        return self.base_models.get(model_id, model_id)
 
     def payload(
         self,
@@ -175,6 +186,7 @@ class OpenAIChat:
         tools: list[ToolSpec] | None,
         temperature: float,
         max_tokens: int,
+        reasoning_summary: bool = False,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": model_id,
@@ -184,9 +196,11 @@ class OpenAIChat:
         }
         if system:
             body["instructions"] = system
-        if is_reasoning_model(model_id):
+        if is_reasoning_model(self.base_model(model_id)):
             effort = self.effort(model_id)
             body["reasoning"] = {"effort": effort}
+            if reasoning_summary and effort != "none":
+                body["reasoning"]["summary"] = "auto"  # a readable summary of the reasoning, streamed separately
             # Reasoning tokens count against max_output_tokens: keep room for them on top of the answer.
             body["max_output_tokens"] = max_tokens + (0 if effort == "none" else self.reasoning_token_reserve)
         else:
@@ -209,6 +223,7 @@ class OpenAIChat:
         temperature: float = 0.2,
         max_tokens: int = 1200,
         supports_system: bool = True,
+        reasoning_summary: bool = False,
     ) -> AsyncIterator[StreamEvent]:
         """One model turn. A transient failure before any output is retried once; after that the router falls
         back to Ollama."""
@@ -219,6 +234,7 @@ class OpenAIChat:
             tools=tools,
             temperature=temperature,
             max_tokens=max_tokens,
+            reasoning_summary=reasoning_summary,
         )
         for attempt in (1, 2):
             started = False
@@ -231,7 +247,7 @@ class OpenAIChat:
             except ProviderError as error:
                 if started or error.kind != "transient" or attempt == 2:
                     raise
-                log.warning("OpenAI chat failed before answering (%s); retrying once", error.code)
+                log.warning("%s chat failed before answering (%s); retrying once", self.label, error.code)
                 await anyio.sleep(self.retry_delay)
 
     async def _stream_once(self, body: dict[str, Any]) -> AsyncIterator[StreamEvent]:
@@ -247,7 +263,7 @@ class OpenAIChat:
                 if response.status_code != 200:
                     await response.aread()
                     error = classify(response.status_code, _json(response))
-                    log.warning("OpenAI chat failed: HTTP %s (%s)", response.status_code, error.code)
+                    log.warning("%s chat failed: HTTP %s (%s)", self.label, response.status_code, error.code)
                     raise error
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
@@ -261,6 +277,11 @@ class OpenAIChat:
                         if text := event.get("delta"):
                             emitted = True
                             yield TextDelta(text)
+                    elif kind == "response.reasoning_summary_text.delta":
+                        if text := event.get("delta"):
+                            yield ReasoningDelta(text)
+                    elif kind == "response.reasoning_summary_part.done":
+                        yield ReasoningDelta("\n\n")
                     elif kind == "response.output_item.done":
                         item = event.get("item") or {}
                         if item.get("type") == "function_call":
@@ -301,6 +322,24 @@ class OpenAIChat:
         for client in [self._client, *self._retired]:
             if client is not None:
                 await client.aclose()
+
+
+class AzureOpenAIChat(OpenAIChat):
+    """Azure OpenAI through Microsoft's v1 API: the same Responses API at https://<resource>.openai.azure.com/openai/v1,
+    with no api-version, an `api-key` header and deployment names as model ids."""
+
+    name = "azure"
+    label = "Azure OpenAI"
+
+
+def azure_base_url(endpoint: str) -> str:
+    """https://my-resource.openai.azure.com (or …/openai/v1) -> https://my-resource.openai.azure.com/openai/v1"""
+    base = endpoint.strip().rstrip("/")
+    if base.endswith("/openai/v1"):
+        return base
+    if base.endswith("/openai"):
+        return f"{base}/v1"
+    return f"{base}/openai/v1"
 
 
 class OpenAIEmbeddings:

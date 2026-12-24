@@ -10,6 +10,8 @@ configure_test_env(
     BEDROCK_ENABLED="false",
     OLLAMA_ENABLED="false",
     TRANSCRIBE_PROVIDER="fake",
+    UI_AGENT_CHECKPOINTS="memory",
+    UI_AGENT_EXECUTOR="app",  # browser tests set app.state.agent_browser
 )
 
 import asyncio  # noqa: E402
@@ -25,6 +27,7 @@ from ai_service.models import Base  # noqa: E402
 from ai_service.providers.base import ToolSpec  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tenderhub_common.db import Database  # noqa: E402
+from ui_agent.ledger import Base as AgentBase  # noqa: E402
 
 BASE_URL = "http://127.0.0.1:9004"
 TENDER_ID = "11111111-1111-1111-1111-111111111111"
@@ -43,6 +46,9 @@ _STATE = (
     "background",
     "redis",
     "settings",
+    "agent_engine",
+    "agent_models",
+    "agent_browser",
 )
 
 
@@ -95,6 +101,7 @@ async def run_lifespan(application):
 async def db():
     database = Database(os.environ["DATABASE_URL"])
     await database.reset_schema("ai", Base.metadata)
+    await database.reset_schema("uiagent", AgentBase.metadata)
     yield database
     await database.dispose()
 
@@ -110,7 +117,7 @@ async def client(db, tmp_path, tool_calls):
         await conn.execute(
             text(
                 "TRUNCATE ai.chat_messages, ai.chat_sessions, ai.settings, ai.insight_cache, ai.kb_documents, "
-                "ai.user_memories, ai.memory_prefs"
+                "ai.user_memories, ai.memory_prefs, uiagent.steps, uiagent.runs, uiagent.sessions, uiagent.blocks"
             )
         )
     for attr in _STATE:

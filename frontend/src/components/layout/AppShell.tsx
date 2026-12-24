@@ -1,7 +1,9 @@
 import { Fragment, Suspense } from "react"
 import { Link, Navigate, Outlet, useLocation, useMatches } from "react-router"
 
+import { AgentBridge } from "@/agent/AgentBridge"
 import { QuickAssistant } from "@/components/ai/QuickAssistant"
+import { AgentBanner } from "@/components/agent/AgentBanner"
 import { LoadingGrid } from "@/components/common/States"
 import {
   Breadcrumb,
@@ -20,6 +22,7 @@ import { CommandPalette } from "./CommandPalette"
 import { NotificationsBell } from "./NotificationsBell"
 import { ThemeToggle } from "./ThemeToggle"
 import { FullScreenLoader } from "./FullScreenLoader"
+import { IdleSignOut } from "./IdleSignOut"
 
 export interface RouteHandle {
   crumb?: string
@@ -50,12 +53,15 @@ export function AppShell() {
             <ThemeToggle />
           </div>
         </header>
+        <AgentBanner />
         <div className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 md:px-8">
           <Suspense fallback={<LoadingGrid rows={4} />}>
             <Outlet />
           </Suspense>
         </div>
         <QuickAssistant />
+        <AgentBridge />
+        <IdleSignOut />
       </SidebarInset>
     </SidebarProvider>
   )

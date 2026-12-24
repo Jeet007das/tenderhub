@@ -1,0 +1,30 @@
+{
+  "app": "tenderhub",
+  "about": "Server-side policy for the UI agent on TenderHub. Risk is decided here, never by the browser: low runs on its own, high waits for the user's approval, communication is blocked (or needs approval when UI_AGENT_COMMUNICATION=approval). Unknown actions are high.",
+  "actions": {
+    "tender.goto_step": "low",
+    "tender.next": "low",
+    "tender.save_draft": "low",
+    "tender.publish": "high",
+    "tender.watch": "low",
+    "tender.unwatch": "low",
+    "feature.toggle": "high",
+    "bid.submit": "high",
+    "tender.delete": "high",
+    "tender.cancel": "high",
+    "tender.award": "high"
+  },
+  "communication": [
+    "clarification.ask",
+    "clarification.answer",
+    "user.invite",
+    "admin.invite",
+    "invitation.resend",
+    "email.send",
+    "notification.send",
+    "message.send"
+  ],
+  "blocked_routes": ["admin.admins", "admin.roles", "admin.agent", "developer", "profile"],
+  "blocked_paths": ["/login", "/register", "/verify-email", "/forgot-password", "/reset-password", "/accept-invite"],
+  "never_fill": ["password", "new_password", "confirm_password", "current_password", "token", "otp", "api_key"]
+}

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Route, Routes } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -127,5 +127,66 @@ describe("TenderWizardPage", () => {
     renderWizard("/manage/tenders/t-1/edit")
     expect(await screen.findByText(/can't be edited here/)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /issue corrigendum/i })).toHaveAttribute("href", "/manage/tenders?corrigendum=t-1")
+  })
+})
+
+describe("TenderWizardPage and the UI agent", () => {
+  it("lets the agent fill the form through its validation, move steps and create the draft", async () => {
+    const { agentRegistry } = await import("@/agent/registry")
+    const executor = await import("@/agent/executor")
+    const runAction = async (name: string, args: Record<string, unknown>) => {
+      let out: Awaited<ReturnType<typeof executor.runAction>> | undefined
+      await act(async () => {
+        out = await executor.runAction(name, args)
+      })
+      return out!
+    }
+    const { AgentBridge } = await import("@/agent/AgentBridge")
+    const { setRunManifest } = await import("@/agent/runtime")
+    const { TENDER_WIZARD_FIELDS } = await import("@/agent/forms")
+    setRunManifest({
+      app: "tenderhub",
+      routes: [
+        { id: "manage.tenders.new", path: "/manage/tenders/new", title: "New tender" },
+        { id: "manage.tenders.id.edit", path: "/manage/tenders/:id/edit", title: "Edit tender" },
+      ],
+      forms: [{ id: "tender_wizard", title: "Tender wizard", route_ids: ["manage.tenders.new"], fields: TENDER_WIZARD_FIELDS }],
+      actions: [],
+    })
+    const api = mockApi({ ...baseRoutes, "POST /api/tenders": (c: { body: unknown }) => tender(c.body as Record<string, unknown>), "GET /api/tenders/t-1": tender() })
+    renderWithProviders(
+      <>
+        <Routes>
+          <Route path="/manage/tenders/new" element={<TenderWizardPage />} />
+          <Route path="/manage/tenders/:id/edit" element={<TenderWizardPage />} />
+        </Routes>
+        <AgentBridge />
+      </>,
+      { route: "/manage/tenders/new" },
+    )
+    expect(await screen.findByRole("heading", { name: "Basics" })).toBeInTheDocument()
+    expect(agentRegistry.form("tender_wizard")).toBeDefined()
+    expect(agentRegistry.actionIds()).toEqual(["tender.goto_step", "tender.next", "tender.publish", "tender.save_draft"])
+
+    const short = await runAction("fill_form", { form_id: "tender_wizard", values: { title: "Desk" } })
+    expect(short.errors).toEqual({ title: "Title must be at least 5 characters" })
+    expect(await runAction("press", { action_id: "tender.next" })).toMatchObject({ ok: false, error: "failed" })
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false)
+
+    expect(await runAction("fill_form", { form_id: "tender_wizard", values: { title: "Supply of school desks" } })).toMatchObject({ errors: {} })
+    const filled = await runAction("fill_form", {
+      form_id: "tender_wizard",
+      values: { state_code: "MH", district: "Pune", estimated_value: "₹12,00,000" },
+    })
+    expect(filled).toMatchObject({ ok: true, errors: {} })
+    // None of these fields are on this step: the wizard shows the first one's step.
+    expect(await screen.findByRole("heading", { name: "Location & authority" })).toBeInTheDocument()
+
+    expect(await runAction("press", { action_id: "tender.goto_step", args: { step: "nope" } })).toMatchObject({ ok: false })
+    const saved = await runAction("press", { action_id: "tender.save_draft" })
+    expect(saved).toMatchObject({ ok: true, path: "/manage/tenders/t-1/edit", detail: { tender_id: "t-1" } })
+    const post = api.calls.find((c) => c.method === "POST" && c.path === "/api/tenders")!
+    expect(post.body).toMatchObject({ title: "Supply of school desks", state_code: "MH", district: "Pune", estimated_value: 1200000 })
+    setRunManifest(null)
   })
 })

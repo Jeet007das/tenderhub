@@ -167,6 +167,7 @@ class BedrockChat:
         temperature: float = 0.2,
         max_tokens: int = 1200,
         supports_system: bool = True,
+        reasoning_summary: bool = False,  # not offered by this provider
     ) -> AsyncIterator[StreamEvent]:
         request: dict[str, Any] = {
             "modelId": model_id,

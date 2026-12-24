@@ -228,7 +228,7 @@ export default function TenderDetailPage() {
                 </a>
               </Button>
             )}
-            <WatchButton tenderId={t.id} watched={viewer?.is_watched ?? t.is_watched} variant="button" />
+            <WatchButton tenderId={t.id} watched={viewer?.is_watched ?? t.is_watched} variant="button" agent />
             {viewer?.can_edit && (
               <Button variant="outline" asChild>
                 <Link to={`/manage/tenders/${t.id}/edit`}>

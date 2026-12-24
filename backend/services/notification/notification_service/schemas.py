@@ -47,6 +47,8 @@ class AuditOut(BaseModel):
     after: dict[str, Any] | None
     ip: str | None
     user_agent: str | None
+    via: str | None = None
+    agent_run_id: str | None = None
 
 
 class AuditFacets(BaseModel):

@@ -71,6 +71,9 @@ class AuditLog(Base):
     after: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     ip: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(200))
+    # "ui_agent" when the change was made by the UI agent during a run (verified run ticket), else empty.
+    via: Mapped[str | None] = mapped_column(String(20))
+    agent_run_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class MailLog(Base):

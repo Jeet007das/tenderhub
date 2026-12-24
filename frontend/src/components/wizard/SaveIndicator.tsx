@@ -25,6 +25,7 @@ export function SaveIndicator({
     <div
       role="status"
       aria-live="polite"
+      data-agent-save={status}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-xs font-medium text-muted-foreground",
         status === "error" && "border-destructive/30 text-destructive",

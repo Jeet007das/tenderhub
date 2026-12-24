@@ -3,23 +3,29 @@ import { Bookmark, BookmarkCheck } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { useAgentAction } from "@/agent/registry"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ApiError, api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
-/** Bookmark toggle (POST/DELETE /tenders/{id}/watch). Optimistic, rolls back on error. */
+/**
+ * Bookmark toggle (POST/DELETE /tenders/{id}/watch). Optimistic, rolls back on error.
+ * With `agent`, the UI agent can press it too (tender.watch / tender.unwatch); one per page.
+ */
 export function WatchButton({
   tenderId,
   watched,
   variant = "icon",
   className,
+  agent,
 }: {
   tenderId: string
   watched: boolean
   variant?: "icon" | "button"
   className?: string
+  agent?: boolean
 }) {
   const { feature } = useAuth()
   const queryClient = useQueryClient()
@@ -44,6 +50,23 @@ export function WatchButton({
       toast.error(e instanceof ApiError ? e.message : "Couldn't update your watchlist")
     },
   })
+  const agentOn = Boolean(agent) && feature("watchlist")
+  useAgentAction(
+    "tender.watch",
+    async () => {
+      if (!on) await mutation.mutateAsync(true)
+      return { ok: true, detail: { tender_id: tenderId, watched: true } }
+    },
+    agentOn,
+  )
+  useAgentAction(
+    "tender.unwatch",
+    async () => {
+      if (on) await mutation.mutateAsync(false)
+      return { ok: true, detail: { tender_id: tenderId, watched: false } }
+    },
+    agentOn,
+  )
   if (!feature("watchlist")) return null
   const label = on ? "Remove from watchlist" : "Add to watchlist"
   const Icon = on ? BookmarkCheck : Bookmark
@@ -60,6 +83,7 @@ export function WatchButton({
         disabled={mutation.isPending}
         className={className}
         aria-pressed={on}
+        data-agent-action={agentOn ? "tender.watch tender.unwatch" : undefined}
       >
         <Icon className={cn(on && "fill-primary/20 text-primary")} />
         {on ? "Watching" : "Watch"}
@@ -74,6 +98,7 @@ export function WatchButton({
           size="icon-sm"
           aria-label={label}
           aria-pressed={on}
+          data-agent-action={agentOn ? "tender.watch tender.unwatch" : undefined}
           disabled={mutation.isPending}
           className={cn(on && "text-primary", className)}
           onClick={(e) => {

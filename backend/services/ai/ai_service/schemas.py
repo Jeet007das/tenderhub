@@ -33,6 +33,7 @@ class MessageOut(BaseModel):
     content: str
     citations: list[dict[str, Any]]
     tool_calls: list[dict[str, Any]]
+    ui: list[dict[str, Any]] = []
     model_key: str | None
     status: str
     created_at: datetime

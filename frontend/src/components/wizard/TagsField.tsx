@@ -70,6 +70,8 @@ export function TagsField<T extends FieldValues>({
               <input
                 id={id}
                 name={name}
+                data-agent-field={name}
+                data-agent-control="tags"
                 ref={field.ref}
                 value={draft}
                 disabled={disabled}

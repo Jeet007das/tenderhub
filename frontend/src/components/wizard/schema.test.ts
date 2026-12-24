@@ -26,8 +26,12 @@ function complete(over: Partial<TenderFormValues> = {}): TenderFormValues {
     description: "Civil works including RCC frame structure.",
     procurement_category: "works",
     tender_type: "open",
+    form_of_contract: "item_rate",
     state_code: "MH",
-    domain_key: "civil",
+    district: "Thane",
+    domain_key: "civil-works",
+    category: "Buildings",
+    contact_email: "works@example.gov.in",
     estimated_value: 10_000_000,
     emd_amount: 250_000,
     bid_validity_days: 90,
@@ -82,6 +86,13 @@ describe("dateHints (GFR)", () => {
     expect(hint?.level).toBe("error")
     expect(hint?.text).toMatch(/28/)
   })
+
+  it("needs 7 days for the other tender types, as the server does", () => {
+    const rfq = dateHints(complete({ tender_type: "rfq", bid_submission_end: days(8), bid_opening_at: days(9) }), NOW)
+    expect(rfq.find((h) => h.field === "bid_submission_end")?.level).toBe("ok")
+    const tooSoon = dateHints(complete({ tender_type: "rfq", bid_submission_end: days(5), bid_opening_at: days(6) }), NOW)
+    expect(tooSoon.find((h) => h.field === "bid_submission_end")?.text).toMatch(/at least 7/)
+  })
 })
 
 describe("publishIssues", () => {
@@ -92,6 +103,14 @@ describe("publishIssues", () => {
     expect(byField.bid_submission_end).toBe("dates")
     expect(byField.estimated_value).toBe("fees")
     expect(byField.description).toBe("basics")
+  })
+
+  it("asks for everything the server needs to publish", () => {
+    const fields = publishIssues(
+      complete({ district: null, category: null, form_of_contract: null, contact_email: "" }),
+      NOW,
+    ).map((i) => i.field)
+    expect(fields).toEqual(expect.arrayContaining(["district", "category", "form_of_contract", "contact_email"]))
   })
 
   it("is empty for a ready tender, and flags a short bid window", () => {
@@ -165,5 +184,9 @@ describe("payload mapping", () => {
     expect(back.city).toBe("")
     expect(back.boq[0].description).toBe("Desk")
     expect(back.cover_details).toHaveLength(2)
+  })
+
+  it("never sends the reference number, which the server generates", () => {
+    expect(toPayload(complete({ reference_no: "THN/2026/42" }))).not.toHaveProperty("reference_no")
   })
 })

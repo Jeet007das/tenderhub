@@ -65,7 +65,7 @@ export const tenderSchema = z
     category: z.string().nullable().optional(),
     department: optText(200),
     inviting_authority_name: optText(200),
-    inviting_authority_address: optText(500),
+    inviting_authority_address: optText(400),
     contact_name: optText(120),
     contact_email: z.email("Enter a valid email").or(z.literal("")).nullable().optional(),
     contact_phone: z
@@ -411,7 +411,6 @@ export function toPayload(v: TenderFormValues): TenderInput {
   const emd = computeEmd(v)
   return {
     title: v.title.trim(),
-    reference_no: nul(v.reference_no) ?? undefined,
     summary: nul(v.summary),
     description: nul(v.description),
     procurement_category: v.procurement_category ?? undefined,
@@ -561,13 +560,27 @@ export interface Hint {
 
 const DAY = 86_400_000
 
+/** Minimum days between publishing and the bid deadline, as the server checks them (GFR 2017 rule 161). */
+const MIN_BID_DAYS: Record<string, number> = { open: 21, limited: 21, global: 28 }
+const DEFAULT_MIN_BID_DAYS = 7
+
+export function minBidDays(tenderType: string | null | undefined): number {
+  return MIN_BID_DAYS[tenderType ?? ""] ?? DEFAULT_MIN_BID_DAYS
+}
+
+function minBidLabel(tenderType: string | null | undefined): string {
+  if (tenderType === "global") return "global tenders"
+  if (tenderType === "open" || tenderType === "limited") return "open and limited tenders"
+  return "this tender type"
+}
+
 /** Live GFR 2017 hints for the dates step. Publishing happens "now", so the bid window counts from today. */
 export function dateHints(v: TenderFormValues, now = new Date()): Hint[] {
   const hints: Hint[] = []
-  const minDays = v.tender_type === "global" ? 28 : 21
+  const minDays = minBidDays(v.tender_type)
   if (v.bid_submission_end) {
     const days = Math.floor((new Date(v.bid_submission_end).getTime() - now.getTime()) / DAY)
-    const label = v.tender_type === "global" ? "global tenders" : "open and limited tenders"
+    const label = minBidLabel(v.tender_type)
     hints.push(
       days >= minDays
         ? { level: "ok", text: `${days} days to bid if published today (GFR minimum for ${label}: ${minDays}).`, field: "bid_submission_end" }
@@ -618,12 +631,16 @@ export function publishIssues(v: TenderFormValues, now = new Date()): Issue[] {
   need("description", "Describe the scope of work")
   need("procurement_category", "Choose the tender category")
   need("tender_type", "Choose the tender type")
+  need("form_of_contract", "Choose the form of contract")
   need("state_code", "Choose the state")
+  need("district", "Choose the district")
   need("domain_key", "Choose the domain")
+  need("category", "Choose the category")
   need("bid_submission_end", "Set the bid submission end date")
   need("bid_opening_at", "Set the bid opening date")
   need("estimated_value", "Enter the estimated value")
   need("bid_validity_days", "Enter the bid validity period")
+  need("contact_email", "Enter a contact email")
   if (computeEmd(v) == null && !v.bid_securing_declaration) {
     out.push({ field: "emd_amount", message: "Enter the EMD (or accept a bid-securing declaration)", step: "fees" })
   }

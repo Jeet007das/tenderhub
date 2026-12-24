@@ -59,13 +59,21 @@ class ToolCallsReady:
 
 
 @dataclass(frozen=True, slots=True)
+class ReasoningDelta:
+    """A piece of the model's reasoning summary, for providers that offer one (OpenAI's Responses API when asked).
+    Shown to the user as "thinking"; never part of the answer."""
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class Finished:
     input_tokens: int
     output_tokens: int
     stop_reason: str
 
 
-StreamEvent = TextDelta | ToolCallsReady | Finished
+StreamEvent = TextDelta | ToolCallsReady | ReasoningDelta | Finished
 
 
 class ChatProvider(Protocol):
@@ -81,6 +89,7 @@ class ChatProvider(Protocol):
         temperature: float = 0.2,
         max_tokens: int = 1200,
         supports_system: bool = True,
+        reasoning_summary: bool = False,
     ) -> AsyncIterator[StreamEvent]: ...
 
 

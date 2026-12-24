@@ -121,6 +121,9 @@ class TenderInput(Strict):
     contact_phone: str | None = Field(default=None, max_length=40)
     tags: list[str] | None = Field(default=None, max_length=20)
     boq: list[BoqLine] | None = Field(default=None, max_length=500)
+    # Read-only: the server generates the reference number. Accepted so a form that echoes it back can still save,
+    # and never applied.
+    reference_no: str | None = Field(default=None, max_length=60)
     documents: list[DocumentRef] | None = Field(default=None, max_length=50)
 
 

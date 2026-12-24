@@ -290,6 +290,10 @@ async def create_tender(
         corrigenda=[],
     )
     apply_input(tender, payload)
+    # The wizard sends blank contact fields as null; keep the creator as the contact instead of erasing it (publish
+    # needs a contact email).
+    tender.contact_name = tender.contact_name or principal.name
+    tender.contact_email = tender.contact_email or principal.email
     for attempt in range(3):
         tender.reference_no = await _new_reference(session, tender.state_code, principal.org_name)
         if attempt:

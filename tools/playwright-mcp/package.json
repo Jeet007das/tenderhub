@@ -1,0 +1,11 @@
+{
+  "name": "tenderhub-playwright-mcp",
+  "private": true,
+  "description": "Playwright MCP server for the TenderHub UI agent (drives the admin's own Chrome tab through the Playwright Extension).",
+  "scripts": {
+    "start": "playwright-mcp"
+  },
+  "dependencies": {
+    "@playwright/mcp": "0.0.88"
+  }
+}

@@ -406,6 +406,8 @@ class EventProcessor:
             "after": p.get("after") if isinstance(p.get("after"), dict) else None,
             "ip": (str(p["ip"])[:64] if p.get("ip") else None),
             "user_agent": (str(p["user_agent"])[:200] if p.get("user_agent") else None),
+            "via": "ui_agent" if p.get("via") == "ui_agent" else None,
+            "agent_run_id": (str(p["agent_run_id"])[:64] if p.get("agent_run_id") else None),
         }
         async with self.db.sessionmaker() as session:
             await session.execute(insert(AuditLog).values(**values).on_conflict_do_nothing(index_elements=["event_id"]))

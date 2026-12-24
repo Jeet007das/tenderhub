@@ -12,6 +12,9 @@ class Settings(CommonSettings):
     access_token_ttl_seconds: int = 900
     api_token_exchange_ttl_seconds: int = 300
     refresh_token_ttl_days: int = 14
+    # Sign out after this long without activity (0: never). The app warns first and signs out itself; the server
+    # also refuses a refresh token that went unused this long (a closed tab or a sleeping computer).
+    session_idle_minutes: int = 60
     refresh_reuse_grace_seconds: int = 20
     refresh_cookie_name: str = "th_refresh"
     refresh_cookie_path: str = "/api/auth"

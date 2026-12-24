@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { ApiError } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
+import { takeSignOutReason } from "@/lib/idle"
 
 import { AuthLayout } from "./AuthLayout"
 
@@ -36,6 +37,8 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [error, setError] = useState<string | null>(null)
+  // Read once: why this tab was signed out (only "idle" today).
+  const [signedOut] = useState(takeSignOutReason)
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } })
   const next = params.get("next")
   const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard"
@@ -63,6 +66,11 @@ export default function LoginPage() {
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {!error && signedOut === "idle" && (
+          <Alert>
+            <AlertDescription>You were signed out after an hour without activity. Sign in again to continue.</AlertDescription>
           </Alert>
         )}
         <FieldGroup>

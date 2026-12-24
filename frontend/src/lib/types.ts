@@ -54,6 +54,8 @@ export interface LoginResponse {
   token_type: "bearer"
   expires_in: number
   user: Me
+  /** Sign out after this many seconds without activity (0 or absent: never). */
+  idle_timeout_seconds?: number
 }
 
 export interface PublicConfig {
@@ -557,6 +559,9 @@ export interface AuditEntry {
   after: Record<string, unknown> | null
   ip: string | null
   user_agent: string | null
+  /** "ui_agent" when the change was made by the UI agent on the actor's behalf. */
+  via?: string | null
+  agent_run_id?: string | null
 }
 
 // ---------- AI ----------
@@ -608,8 +613,10 @@ export interface Citation {
 export interface ToolCall {
   name: string
   summary: string
-  status: "started" | "finished" | "failed"
+  status: "started" | "finished" | "failed" | "cancelled"
   duration_ms?: number
+  /** Set on the assistant message of a UI-agent run: its activity is loaded from /ai/agent/runs. */
+  run_id?: string
 }
 
 export interface ChatMessage {
@@ -623,6 +630,67 @@ export interface ChatMessage {
   feedback: number | null
   /** Stored outcome: ok, error, or interrupted (the stream was cut off before the answer finished). */
   status?: "ok" | "error" | "interrupted"
+  /** Charts, tables and stat tiles shown with the answer (MCP-UI resources, drawn natively). */
+  ui?: UiResource[]
+}
+
+// ---------- MCP-UI resources (backend: tenderhub_common/ui_resources.py) ----------
+export const UI_MIME = "application/vnd.tenderhub.ui+json"
+export type UiUnit = "count" | "inr" | "pct" | "days" | "number"
+export type UiChartType =
+  | "bar"
+  | "hbar"
+  | "stacked_bar"
+  | "line"
+  | "area"
+  | "stacked_area"
+  | "pie"
+  | "donut"
+  | "scatter"
+  | "radar"
+  | "radial"
+  | "funnel"
+  | "treemap"
+  | "composed"
+export interface UiSeries {
+  key: string
+  label: string
+  unit: UiUnit
+  type?: "bar" | "line" | "area"
+}
+type UiRow = Record<string, string | number | null>
+interface UiSpecBase {
+  version: 1
+  title: string
+  subtitle?: string
+  link?: string
+  source?: string
+}
+export interface UiChartSpec extends UiSpecBase {
+  kind: "chart"
+  type: UiChartType
+  x: { key: string; label: string }
+  series: UiSeries[]
+  rows: UiRow[]
+  unit: UiUnit
+}
+export interface UiTableSpec extends UiSpecBase {
+  kind: "table"
+  columns: { key: string; label: string; unit?: UiUnit }[]
+  rows: UiRow[]
+}
+export interface UiStatsSpec extends UiSpecBase {
+  kind: "stats"
+  items: { label: string; value: number | string; unit: UiUnit; hint?: string }[]
+}
+export type UiSpec = UiChartSpec | UiTableSpec | UiStatsSpec
+export interface UiResource {
+  uri: string
+  mimeType: string
+  name: string
+  /** What it shows, in words: the screen-reader text and the fallback. */
+  text: string
+  spec: UiSpec
 }
 
 // ---------- MCP tools ----------
@@ -706,4 +774,271 @@ export interface ImportColumn {
   field: string
   aliases: string[]
   required_for: ImportMode[]
+}
+
+// ---------- UI agent (docs/UI_AGENT_CONTRACT.md) ----------
+export interface AgentStatus {
+  available: boolean
+  reason: "permission" | "feature" | "disabled" | "blocked" | "api_token" | null
+  session_verified: boolean
+  budget: { day_usd: number; day_limit_usd: number; run_limit_usd: number; max_actions: number }
+  models: { router: string; planner: string; executor: string }
+  communication: "blocked" | "approval"
+}
+
+export interface AgentChallenge {
+  algorithm: "SHA-1" | "SHA-256" | "SHA-512"
+  challenge: string
+  maxnumber?: number
+  salt: string
+  signature: string
+}
+
+export interface AgentSessionOut {
+  session_id: string
+  tab_id: string
+  verified_at: ISODate
+  expires_at: ISODate
+}
+
+export interface AgentFormState {
+  id: string
+  values: Record<string, unknown>
+  errors: Record<string, string>
+  dirty: boolean
+  step?: string
+}
+
+export interface AgentPageState {
+  path: string
+  route_id: string | null
+  title: string
+  forms: AgentFormState[]
+  actions: string[]
+  data?: Record<string, unknown>
+  /** Buttons, tabs, links and switches on screen, by visible name (agent/controls.ts). */
+  controls?: AgentControl[]
+  /** What is wrong on screen right now (agent/problems.ts), when anything is. */
+  problems?: AgentProblems
+}
+
+export interface AgentControl {
+  role: string
+  name: string
+  state?: "selected" | "on" | "off"
+  href?: string
+  count?: number
+}
+
+export interface AgentProblems {
+  blocking: boolean
+  fields: { name: string | null; label: string; message: string }[]
+  alerts: { tone: "error" | "warning"; text: string }[]
+  states: { kind: string; text: string }[]
+  toasts: { type: "error" | "warning"; title: string; description?: string }[]
+  api: { method: string; path: string; status: number; code: string; message: string; fields?: Record<string, string> }[]
+  runtime: string[]
+  dialogs: string[]
+  save?: string
+}
+
+export interface AgentRouteSpec {
+  id: string
+  path: string
+  title: string
+  description?: string
+  query?: Record<string, string>
+}
+
+export type AgentFieldType =
+  | "string"
+  | "text"
+  | "number"
+  | "integer"
+  | "boolean"
+  | "date"
+  | "datetime"
+  | "enum"
+  | "string[]"
+  | "object[]"
+
+export interface AgentFieldSpec {
+  name: string
+  label: string
+  type: AgentFieldType
+  required?: boolean
+  options?: { value: string; label: string }[]
+  options_source?: string
+  depends_on?: string
+  step?: string
+  description?: string
+}
+
+export interface AgentFormSpec {
+  id: string
+  title: string
+  route_ids: string[]
+  fields: AgentFieldSpec[]
+  notes?: string
+}
+
+export interface AgentActionSpec {
+  id: string
+  label: string
+  route_ids: string[]
+  description?: string
+  args?: Record<string, string>
+}
+
+export interface AgentManifest {
+  app: string
+  routes: AgentRouteSpec[]
+  forms: AgentFormSpec[]
+  actions: AgentActionSpec[]
+}
+
+export interface AgentRunIn {
+  chat_id: string | null
+  message: string
+  tab_id: string
+  model_key?: string | null
+  page: AgentPageState
+  app: AgentManifest
+  mode?: "app"
+}
+
+export type AgentActionName = "navigate" | "fill_form" | "press" | "click" | "read_view" | "highlight"
+
+export interface AgentActionResult {
+  ok: boolean
+  error?: string
+  message?: string
+  path?: string
+  route_id?: string | null
+  set?: string[]
+  errors?: Record<string, string>
+  skipped?: Record<string, string>
+  detail?: unknown
+  /** click: the control that was clicked. */
+  clicked?: { role: string; name: string }
+  /** click with no match: what is clickable on the page instead. */
+  controls?: AgentControl[]
+  /** What went wrong during the action (toasts, failed requests, field errors…). */
+  problems?: AgentProblems
+  page: AgentPageState
+}
+
+export type AgentResumeIn =
+  | { tab_id: string; interrupt_id: string; kind: "action_result"; result: AgentActionResult }
+  | { tab_id: string; interrupt_id: string; kind: "approval"; decision: "approve" | "reject"; values?: Record<string, unknown> }
+  | { tab_id: string; interrupt_id: string; kind: "answer"; text: string }
+
+export type AgentValueSource = "you" | "tenderhub" | "calculated" | "memory" | "knowledge"
+
+export interface AgentPlanValue {
+  field: string
+  label: string
+  value: unknown
+  source: AgentValueSource
+}
+
+export type AgentStepStatus = "pending" | "running" | "done" | "failed" | "skipped" | "waiting"
+
+export interface AgentPlanStep {
+  id: string
+  action: AgentActionName
+  label: string
+  reason: string
+  risk: "low" | "high" | "blocked"
+  status: AgentStepStatus
+  values?: AgentPlanValue[]
+}
+
+export interface AgentPlan {
+  summary: string
+  steps: AgentPlanStep[]
+}
+
+export interface AgentCost {
+  usd: number
+  input_tokens: number
+  output_tokens: number
+  models: string[]
+}
+
+export type AgentInterrupt =
+  | { kind: "action"; id: string; name: AgentActionName; args: Record<string, unknown>; step_id: string }
+  | { kind: "approval"; id: string; step_id: string; title: string; summary: string; risk: "high"; values?: AgentPlanValue[] }
+  | { kind: "question"; id: string; text: string }
+
+export type AgentOutcome = "success" | "interrupt" | "cancelled" | "blocked"
+
+export type AgentRunStatus = "running" | "waiting" | "success" | "failed" | "cancelled" | "blocked"
+
+export type AgentStepKind =
+  | "thinking"
+  | "plan"
+  | "action"
+  | "data"
+  | "check"
+  | "question"
+  | "approval"
+  | "answer"
+  | "error"
+  | "info"
+
+export interface AgentStepOut {
+  seq: number
+  kind: AgentStepKind
+  name: string
+  label: string
+  detail: Record<string, unknown>
+  ok: boolean | null
+  duration_ms: number | null
+  at: ISODate
+}
+
+export interface AgentRunOut {
+  id: string
+  chat_id: string
+  user_id: string
+  user_email: string
+  session_id: string | null
+  tab_id: string
+  message: string
+  status: AgentRunStatus
+  plan: AgentPlan | null
+  answer: string
+  cost: AgentCost
+  models: Record<string, string>
+  error_code: string | null
+  started_at: ISODate
+  finished_at: ISODate | null
+  message_id?: string | null
+  /** What a waiting run waits for (null otherwise), so an approval or question survives a reload. */
+  interrupt?: AgentInterrupt | null
+  steps?: AgentStepOut[]
+}
+
+export interface AgentSessionRow {
+  id: string
+  user_id: string
+  user_email: string
+  sid: string | null
+  tab_id: string
+  verified_at: ISODate | null
+  last_seen_at: ISODate
+  ended_at: ISODate | null
+  end_reason: string | null
+  runs: number
+  cost_usd: number
+  user_agent: string | null
+}
+
+export interface AgentAdminSummary {
+  active_sessions: number
+  runs_today: number
+  cost_today_usd: number
+  failures_today: number
+  blocked_users: number
 }

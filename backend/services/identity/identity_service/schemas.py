@@ -126,6 +126,8 @@ class LoginResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"  # noqa: S105
     expires_in: int
     user: MeOut
+    # The app signs the user out after this many seconds without activity (0: never).
+    idle_timeout_seconds: int = 0
 
 
 class MePatch(Strict):

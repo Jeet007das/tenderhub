@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 
 export default function NotFoundPage() {
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-24 text-center">
+    <div data-agent-problem="not_found" className="mx-auto flex max-w-md flex-col items-center gap-4 py-24 text-center">
       <div className="grid size-16 place-items-center rounded-2xl bg-primary/10 text-primary">
         <Compass className="size-8" />
       </div>

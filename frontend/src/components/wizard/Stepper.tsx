@@ -18,6 +18,7 @@ export function Stepper<K extends string>({
   states,
   issueCounts = {},
   onSelect,
+  agentAction,
   className,
 }: {
   steps: readonly StepperItem<K>[]
@@ -25,6 +26,8 @@ export function Stepper<K extends string>({
   states: Partial<Record<K, StepState>>
   issueCounts?: Partial<Record<K, number>>
   onSelect: (key: K) => void
+  /** The UI agent's action id for moving between steps; its browser executor clicks these buttons. */
+  agentAction?: string
   className?: string
 }) {
   const index = Math.max(
@@ -50,6 +53,8 @@ export function Stepper<K extends string>({
               key={s.key}
               type="button"
               onClick={() => onSelect(s.key)}
+              data-agent-action={agentAction}
+              data-agent-key={agentAction ? s.key : undefined}
               aria-current={s.key === current ? "step" : undefined}
               className={cn(
                 "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
@@ -92,6 +97,8 @@ export function Stepper<K extends string>({
                 <button
                   type="button"
                   onClick={() => onSelect(s.key)}
+                  data-agent-action={agentAction}
+                  data-agent-key={agentAction ? s.key : undefined}
                   aria-current={active ? "step" : undefined}
                   className={cn(
                     "group flex w-full items-start gap-3 rounded-xl px-2 py-2 text-left transition-colors",
