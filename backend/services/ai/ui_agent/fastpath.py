@@ -31,7 +31,17 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOP]
 
 
+# Charts and tables are drawn in the chat by the normal answer; they need the screen only when the message also
+# asks to go somewhere or do something there ("open analytics and show the chart").
+VISUAL = re.compile(r"\b(chart|graph|plot|visuali[sz]e|visualization|pie|donut|histogram|treemap|funnel)\b", re.I)
+SCREEN = re.compile(
+    r"\b(open|go to|goto|take me|navigate|switch to|click|press|tap|fill|page|screen|tab|button|filter|sort)\b", re.I
+)
+
+
 def wants_ui(message: str) -> bool:
+    if VISUAL.search(message) and not SCREEN.search(message):
+        return False
     return bool(ACTION_WORDS.search(message))
 
 

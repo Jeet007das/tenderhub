@@ -58,6 +58,10 @@ def test_fast_path():
     assert wants_ui("show road tenders sorted by value") and wants_ui("click the Mine tab")
     assert wants_ui("go back to the calendar") and wants_ui("display tenders filtered by Pune")
     assert not wants_ui("what is EMD?")
+    # Charts are drawn in the chat, unless the message also asks to go somewhere.
+    assert not wants_ui("show me a pie chart of tenders by status")
+    assert not wants_ui("create a bar graph of tender value by state")
+    assert wants_ui("open analytics and show the chart for Maharashtra")
     assert not wants_ui("how is the bid security calculated for works contracts?")
 
 

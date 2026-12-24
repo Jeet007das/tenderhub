@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -10,9 +11,9 @@ from dataclasses import dataclass
 from typing import Any
 
 import mcp_types as types
+import tenderhub_common.ui_resources as ui_resources
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from tenderhub_common import ui_resources
 from tenderhub_common.audit import record_audit
 from tenderhub_common.errors import AppError
 from tenderhub_common.events import EventBus
@@ -173,7 +174,9 @@ class ToolRegistry:
             raw = entry.builtin.ui(arguments, result)
             if raw is None:
                 return None
-            return ui_resources.resource(ui_resources.normalize_spec(raw), slug=entry.name)
+            # One uri per call (the tool's _meta names the template): the same tool asked twice gives two charts.
+            digest = hashlib.sha256(json.dumps(arguments, sort_keys=True, default=str).encode()).hexdigest()[:8]
+            return ui_resources.resource(ui_resources.normalize_spec(raw), slug=f"{entry.name}-{digest}")
         except ui_resources.SpecError as exc:
             log.warning("tool %s: no chart (%s)", entry.name, exc)
             return None

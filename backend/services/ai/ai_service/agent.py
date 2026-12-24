@@ -280,6 +280,7 @@ def build_graph(deps: AgentDeps) -> Any:
         usage = {"input_tokens": 0, "output_tokens": 0}
         ui: list[dict[str, Any]] = []
         show_attached = wants_visual(turn.question)
+        held: list[dict[str, Any]] = []  # charts data tools attached: shown at the end unless the model drew its own
         box: Toolbox = deps.toolbox_factory(turn.bearer) if turn.model.supports_tools else EmptyToolbox()
         async with box:
             rounds = max(deps.settings.max_tool_rounds, 0)
@@ -330,11 +331,11 @@ def build_graph(deps: AgentDeps) -> Any:
                         result, ok = await box.call(call.name, call.arguments)
                         attached = box.take_ui() if hasattr(box, "take_ui") else []
                         if attached and show_attached:
-                            parts = attached
+                            held.extend(attached)
                             result += (
-                                "\n(The user now sees this as a chart: "
+                                "\n(A standard chart of this data will be shown: "
                                 + "; ".join(p["text"] for p in attached)
-                                + ". Don't draw it again.)"
+                                + f". Call {RENDER_CHART} only if the user asked for a different view.)"
                             )
                     room = MAX_UI_PARTS - len(ui)
                     if parts and room <= 0:
@@ -361,6 +362,13 @@ def build_graph(deps: AgentDeps) -> Any:
                             name=call.name,
                         )
                     )
+        if held and not ui:
+            # The latest chart of each tool (a tool asked again was asked for a better view).
+            for part in {str(p["spec"].get("source") or p["uri"]): p for p in held}.values():
+                if len(ui) >= MAX_UI_PARTS:
+                    break
+                ui.append(part)
+                writer({"event": "ui", "data": {"item": part}})
         log.info("answered with %d tool calls, %d output tokens", len(tool_log), usage["output_tokens"])
         return {
             "answer": "".join(answer).strip() or "\n\n".join(p["text"] for p in ui),

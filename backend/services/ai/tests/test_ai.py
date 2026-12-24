@@ -350,3 +350,40 @@ async def test_chat_shows_a_chart_and_keeps_it_with_the_message(client):
     )
     stored = (await client.get(f"/ai/chat/sessions/{sid}/messages", headers=headers)).json()[1]
     assert stored["ui"] == [part] and stored["content"]  # the text answer is kept too, for history and copy
+
+
+async def test_a_chart_the_data_tool_attached_shows_when_the_model_draws_none(client, monkeypatch):
+    from tenderhub_common.ui_resources import normalize_spec, resource
+
+    from .conftest import FakeToolbox
+
+    preset = resource(
+        normalize_spec(
+            {
+                "type": "hbar",
+                "title": "Tenders by state",
+                "x": {"key": "name"},
+                "series": [{"key": "count", "label": "Tenders"}],
+                "rows": [{"name": "Maharashtra", "count": 143}],
+            }
+        ),
+        slug="search_tenders",
+    )
+    taken: list[int] = []
+
+    def take_ui(self):
+        taken.append(1)
+        return [preset] if len(taken) == 1 else []
+
+    monkeypatch.setattr(FakeToolbox, "take_ui", take_ui, raising=False)
+    headers = auth_headers(USER)
+    sid = (await client.post("/ai/chat/sessions", json={"title": "Preset"}, headers=headers)).json()["id"]
+    r = await client.post(
+        f"/ai/chat/sessions/{sid}/messages", json={"content": "Find road tenders as a chart"}, headers=headers
+    )
+    events = parse_sse(r.text)
+    assert [d["item"]["uri"] for e, d in events if e == "ui"] == ["ui://tenderhub/chart/search_tenders"]
+    # Without a word asking for a picture, the attached chart stays hidden.
+    taken.clear()
+    r = await client.post(f"/ai/chat/sessions/{sid}/messages", json={"content": "Find road tenders"}, headers=headers)
+    assert not [e for e, _ in parse_sse(r.text) if e == "ui"]

@@ -236,6 +236,6 @@ async def test_metrics_come_with_a_chart_resource(client):
     embedded = result.content[1]
     assert embedded.type == "resource" and embedded.resource.mime_type == "application/vnd.tenderhub.ui+json"
     ui = json.loads(embedded.resource.text)
-    assert ui["uri"] == "ui://tenderhub/chart/tender_metrics" and ui["spec"]["type"] == "donut"
+    assert ui["uri"].startswith("ui://tenderhub/chart/tender_metrics-") and ui["spec"]["type"] == "donut"
     assert [r["status"] for r in ui["spec"]["rows"]] == ["Published", "Awarded", "Under evaluation"]
     assert result.structured_content == ui["spec"]

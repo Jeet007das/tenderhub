@@ -9,7 +9,7 @@ from collections.abc import Callable
 from contextlib import AsyncExitStack
 from typing import Any, Protocol
 
-from tenderhub_common import ui_resources
+import tenderhub_common.ui_resources as ui_resources
 from tenderhub_common.security import INTERNAL_HEADER
 
 from .providers.base import ToolSpec

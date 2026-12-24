@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from tenderhub_common import ui_resources
+import tenderhub_common.ui_resources as ui_resources
 
 from .providers.base import ToolSpec
 

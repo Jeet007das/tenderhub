@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils"
 
 import type { UiMessage } from "./chatReducer"
 import { ChatMarkdown } from "./ChatMarkdown"
+import { ChatUi } from "./ChatUi"
 
 const TOOLS: Record<string, { icon: LucideIcon; running: string; done: string }> = {
   search_tenders: { icon: Search, running: "Searching tenders…", done: "Searched tenders" },
@@ -56,6 +57,7 @@ const TOOLS: Record<string, { icon: LucideIcon; running: string; done: string }>
   retrieve: { icon: BookOpen, running: "Searching the knowledge base…", done: "Searched the knowledge base" },
   knowledge_search: { icon: BookOpen, running: "Searching the knowledge base…", done: "Searched the knowledge base" },
   ui_agent: { icon: Bot, running: "Agent is working…", done: "Agent worked in the app" },
+  render_chart: { icon: BarChart3, running: "Drawing the chart…", done: "Drew a chart" },
 }
 
 export function ToolChip({ tool }: { tool: ToolCall }) {
@@ -179,6 +181,7 @@ function AssistantMessage({
         ) : streaming && !message.agent ? (
           <Thinking />
         ) : null}
+        {message.ui && message.ui.length > 0 && <ChatUi items={message.ui} compact={compact} onNavigate={onNavigate} />}
         {message.status === "stopped" && <p className="text-xs text-muted-foreground">Stopped.</p>}
         {message.status === "error" && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm text-destructive">
@@ -281,11 +284,12 @@ export function MessageList({
   const last = messages[messages.length - 1]
   const lastLength = last?.content.length ?? 0
   const lastTools = last?.tool_calls.length ?? 0
+  const lastUi = last?.ui?.length ?? 0
   const lastAgent = last?.agent ? `${last.agent.phase}${last.agent.tools.length}.${last.agent.logs.length}.${last.agent.plan?.steps.length ?? 0}` : ""
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: messages.length && lastLength < 40 ? "smooth" : "auto" })
-  }, [messages.length, lastLength, lastTools, lastAgent])
+  }, [messages.length, lastLength, lastTools, lastAgent, lastUi])
 
   return (
     <div className={cn("space-y-6", compact && "space-y-5")} role="log" aria-live="polite" aria-relevant="additions">

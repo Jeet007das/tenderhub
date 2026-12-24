@@ -43,7 +43,7 @@ def test_shares_fold_their_tail_into_other():
     assert len(spec["series"]) == 1 and len(spec["rows"]) == ui.MAX_SLICES
     assert spec["rows"][0] == {"d": "D20", "n": 20.0} and spec["rows"][-1] == {
         "d": "Other",
-        "n": float(sum(range(1, 10))),
+        "n": float(sum(range(1, 21 - (ui.MAX_SLICES - 1)))),  # the 13 smallest
     }
 
 
