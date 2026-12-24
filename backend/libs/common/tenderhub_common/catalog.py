@@ -189,7 +189,9 @@ FEATURES: tuple[FeatureDef, ...] = (
         "The assistant moves pages and fills forms from the chat. Costly: only roles with ai.ui_agent "
         "(administrators).",
         "AI",
-        enabled=False,
+        # On by default so every fresh install behaves the same; the ai.ui_agent permission (administrators only)
+        # still limits who can use it, and Admin → Features turns it off.
+        enabled=True,
     ),
 )
 

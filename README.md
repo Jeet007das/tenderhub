@@ -28,16 +28,14 @@ Prerequisites (macOS, Homebrew):
 First run:
 
 ```bash
-cd backend
-uv sync --all-packages --python 3.14       # all services + dev tools into backend/.venv
-cp .env.example .env                       # then fill in the values (see "Configuration")
-uv run python scripts/gen_keys.py          # RSA key pair for JWT signing (backend/.keys/, gitignored)
-cd ../frontend && npm install && cd ..
+cp backend/.env.example backend/.env       # then fill in the values (see "Configuration")
 ./dev.sh
 ```
 
 `./dev.sh` then does the following:
-1. Checks Postgres, Redis and the keys.
+1. Installs or updates dependencies so they match the lock files: Python packages (`uv sync`, from `backend/uv.lock`),
+   and `npm ci` in `frontend/` and `tools/playwright-mcp/` whenever their `package-lock.json` changed.
+   It also creates the JWT key pair (`backend/.keys/`) if it is missing, and checks Postgres and Redis.
 2. Creates the `tenderhub` database and runs every service's Alembic migrations.
 3. Starts all nine processes with honcho:
 
@@ -54,6 +52,23 @@ On first start each service seeds its own data:
 - identity: the catalog, 277 organisations and the demo users;
 - tender: about 1,800 fictional tenders and bids;
 - ai: a knowledge base about the platform and Indian procurement rules, indexed into Chroma.
+
+## Running on another machine (or after `git pull`)
+
+Git carries the code, the migrations and the seed data. It does **not** carry these, so set them up on each machine:
+
+| Not in git | What to do |
+|---|---|
+| `backend/.env` (API keys, `DATABASE_URL`, secrets) | Copy `backend/.env.example` and fill it in. Without `OPENAI_API_KEY` the chat falls back to Ollama, which answers differently and more slowly. |
+| `tools/playwright-mcp/.env` (Playwright Extension token) | Each Chrome install has its own token: see [docs/UI_AGENT_PLAYWRIGHT.md](docs/UI_AGENT_PLAYWRIGHT.md). |
+| `backend/.keys/` (JWT keys) | Created by `./dev.sh`. Each machine has its own, so sign in again. |
+| `backend/data/` (uploaded files, Chroma index) | Rebuilt: the knowledge base is re-indexed on first start. Uploaded files stay on the machine that has them. |
+| Database rows you added (imported tenders, chats, users, settings changed in Admin) | Live in your local Postgres. To copy them, use `pg_dump -Fc tenderhub > tenderhub.dump` and `pg_restore -d tenderhub tenderhub.dump`. Never commit a dump: it holds password hashes. |
+
+After every `git pull`, just run `./dev.sh`: it syncs dependencies and runs new migrations.
+
+Feature flags are seeded only into an empty database; an existing database keeps its own values.
+If a feature (for example the **AI UI agent**) is missing on one machine, turn it on in **Admin → Features**.
 
 ## Accounts
 
